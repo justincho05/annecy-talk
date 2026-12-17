@@ -273,12 +273,18 @@
   overscroll-behavior: contain;
 }
 html:not([lang='ko']) .navitem span {
-  font-size: 11px;
-  max-width: 60px;
-  line-height: 13px;
-  overflow-wrap: anywhere;
-  max-height: 28px;
+  max-width: 62px;
+  min-height: 14px;
+  line-height: 1.25;
+  font-size: 10.5px;
+  letter-spacing: -0.15px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 html[lang='ar'] :is(.msgtext, .translation, .dialog label, .line span) {
   direction: rtl;

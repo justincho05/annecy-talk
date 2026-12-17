@@ -164,9 +164,9 @@ function translated(m) {
   if (!state.prefs.auto || state.prefs.provider !== state.ai.chat || !state.ai.chat) return '';
   const key = textKey(m),
     value = textCache.get(key);
-  if (failed.has(key)) return cta('retryTranslate', '번역 다시 시도', m.id, 'subtle');
+  if (failed.has(key)) return cta('retryTranslate', tr('번역 다시 시도'), m.id, 'subtle');
   if (!value || value === [m.title, m.text].filter(Boolean).join('\n')) return '';
-  return `<div class="translation"><p>${h(value)}</p>${cta('originalText', expanded.has(key) ? '원문 닫기' : '원문 보기', m.id, 'subtle')}</div>`;
+  return `<div class="translation"><p>${h(value)}</p>${cta('originalText', tr(expanded.has(key) ? '원문 닫기' : '원문 보기'), m.id, 'subtle')}</div>`;
 }
 const translationObserver = new IntersectionObserver((items) => {
   for (const e of items) if (e.isIntersecting) waiting.add(e.target.dataset.source);

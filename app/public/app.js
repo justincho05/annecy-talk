@@ -253,8 +253,8 @@ function render(reset = false) {
 }
 function rail() {
   return `<button class="logo" title="Annecy Talk" ${action('panel', 'chat')}><img width="43" src="/media/logo.png" alt="Annecy Talk"></button>
-   <nav>${nav.map(([id, i]) => `<button ${action('panel', id)} class="navitem ${id === (panel || 'chat') || (id === 'chat' && ['thread', 'info'].includes(panel)) ? 'on' : ''}">${icon(i, 23)}<span>${labels[id]}</span></button>`).join('')}
-   <button class="navitem ${more.some((v) => v[0] === panel) ? 'on' : ''}" ${action('more')} >${icon('Ellipsis', 24)}<span>더보기</span></button></nav>
+   <nav>${nav.map(([id, i]) => `<button title="${h(tr(labels[id]))}" ${action('panel', id)} class="navitem ${id === (panel || 'chat') || (id === 'chat' && ['thread', 'info'].includes(panel)) ? 'on' : ''}">${icon(i, 23)}<span>${h(tr(labels[id]))}</span></button>`).join('')}
+   <button class="navitem ${more.some((v) => v[0] === panel) ? 'on' : ''}" ${action('more')} title="${h(tr('더보기'))}">${icon('Ellipsis', 24)}<span>${h(tr('더보기'))}</span></button></nav>
    <div class="rail-end">${btn('settings', 'Settings', '환경설정', '', '', 22)}<button class="me" ${action('profile')} title="내 프로필">${avatar(state.me, 36, true)}</button></div>`;
 }
 function roomLine(r) {
