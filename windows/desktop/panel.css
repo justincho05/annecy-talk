@@ -1,0 +1,113 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: white;
+  color: #272f3b;
+  font:
+    14px/1.6 'Malgun Gothic',
+    'Segoe UI',
+    sans-serif;
+}
+header,
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header {
+  padding: 15px 26px;
+  border-bottom: 1px solid #e4eaef;
+  color: #008764;
+}
+strong {
+  font-size: 18px;
+}
+main {
+  padding: 20px 26px;
+}
+h1 {
+  font-size: 21px;
+  margin: 0;
+}
+p {
+  color: #596473;
+  margin: 7px 0 17px;
+}
+form {
+  margin-top: 17px;
+}
+input,
+button {
+  font: inherit;
+  border: 1px solid #d5dce3;
+  border-radius: 7px;
+  padding: 9px 14px;
+  background: white;
+  color: inherit;
+}
+input {
+  width: 100%;
+  margin: 6px 0;
+}
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid #00ad81;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #eff8f6;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.primary {
+  color: white;
+  background: #028467;
+  border-color: #028467;
+  min-width: 100px;
+}
+.primary:hover {
+  background: #006d55;
+}
+header button {
+  border: 0;
+  padding: 4px 9px;
+  color: #566677;
+}
+.note {
+  font-size: 12px;
+  margin-bottom: 5px;
+}
+#error {
+  min-height: 38px;
+  color: #ac3434;
+  font-size: 13px;
+}
+#list {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#list button {
+  display: grid;
+  text-align: left;
+  gap: 6px;
+  overflow: hidden;
+}
+#list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+img {
+  width: 100%;
+  object-fit: contain;
+  height: 125px;
+  background: #f4f6fa;
+  border-radius: 4px;
+}

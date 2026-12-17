@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src data:"
+    />
+    <link rel="stylesheet" href="panel.css" />
+    <title>Annecy Talk</title>
+  </head>
+  <body>
+    <header><strong>Annecy Talk</strong><button id="cancel" aria-label="닫기">닫기</button></header>
+    <main hidden id="team">
+      <h1>팀 서버 연결</h1>
+      <p>팀 관리자가 보낸 초대 링크 또는 회사 서버 주소를 입력하세요. 다음 실행부터 이 서버에 연결합니다.</p>
+      <form id="connect">
+        <label for="url">초대 링크 또는 서버 주소</label>
+        <input
+          id="url"
+          type="url"
+          placeholder="https://talk.example.com"
+          required
+          maxlength="512"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <p class="note">
+          사내망 HTTP 연결은 암호화되지 않습니다. 신뢰하는 네트워크와 서버에서만 사용하세요. 초대 코드는
+          설정에 저장하지 않습니다.
+        </p>
+        <div id="error" role="alert"></div>
+        <footer>
+          <button id="local" type="button">이 PC의 팀 열기</button
+          ><button class="primary" id="submit">연결</button>
+        </footer>
+      </form>
+    </main>
+    <main hidden id="sources">
+      <h1>화면 또는 창 선택</h1>
+      <p>선택한 항목만 캡처합니다. 비공개 정보가 있는 창은 닫아 주세요.</p>
+      <div id="list"></div>
+    </main>
+    <script src="panel.js"></script>
+  </body>
+</html>

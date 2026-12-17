@@ -1,3 +1,4 @@
+import { lanAddress } from './lan.mjs';
 import { connectors } from './connect.mjs';
 import { workAction, visibleEvents } from './work.mjs';
 import { teamAction, dataFor } from './team.mjs';
@@ -799,16 +800,6 @@ async function read(req, max) {
   }
   return Buffer.concat(chunks);
 }
-function address() {
-  const all = Object.entries(networkInterfaces()).flatMap(([k, v]) => v.map((i) => ({ ...i, k })));
-  return all.find(
-    (i) =>
-      i.family === 'IPv4' &&
-      !i.internal &&
-      /^en\d+$/.test(i.k) &&
-      /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address),
-  )?.address;
-}
 let lan, lanIp, phonePair;
 const launch = uid() + uid();
 let unused = true;
@@ -1170,7 +1161,7 @@ async function handler(req, res) {
           return send(res, await connector.invite(hosted + '/#join=' + token, body.email));
         }
         if (!lan) {
-          const ip = process.env.ANNECY_TEST ? '127.0.0.1' : address();
+          const ip = process.env.ANNECY_TEST ? '127.0.0.1' : lanAddress(networkInterfaces());
           check(ip, '같은 Wi-Fi에 연결한 뒤 다시 시도해 주세요.', 400);
           const srv = http.createServer({ requestTimeout: 3600000 }, handler);
           await new Promise((resolve, reject) => {
@@ -1308,7 +1299,10 @@ server.listen(port, hosted && !process.env.ANNECY_TEST ? '0.0.0.0' : '127.0.0.1'
     ? console.log('Annecy Talk ready ' + server.address().port)
     : process.stdout.write('http://127.0.0.1:' + server.address().port + '/start/' + launch + '\n'),
 );
-if (process.env.ANNECY_PARENT) {
+if (process.platform === 'win32' && process.env.ANNECY_PARENT) {
+  // Windows keeps ppid unchanged after exit. The launcher owns the write end.
+  process.stdin.on('end', () => process.exit(0)).on('error', () => process.exit(0)).resume();
+} else if (process.env.ANNECY_PARENT) {
   setInterval(() => {
     if (process.ppid !== Number(process.env.ANNECY_PARENT)) process.exit(0);
   }, 2000);

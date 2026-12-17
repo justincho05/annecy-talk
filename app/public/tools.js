@@ -89,9 +89,9 @@ function allowed(m, p = state.prefs) {
 let audioCtx;
 function alertUser(text) {
   toast(text);
-  if (state.prefs.sound && (!window.webkit?.messageHandlers?.notify || document.hasFocus())) playNoticeTone();
-  if (window.webkit?.messageHandlers?.notify)
-    window.webkit.messageHandlers.notify.postMessage({ text, sound: !!state.prefs.sound });
+  if (state.prefs.sound && (!nativeTalk?.notify || document.hasFocus())) playNoticeTone();
+  if (nativeTalk?.notify)
+    nativeTalk.notify.postMessage({ text, sound: !!state.prefs.sound });
   else if (window.Notification?.permission === 'granted' && document.hidden)
     try {
       new Notification('Annecy Talk', { body: text, silent: true });
@@ -118,8 +118,8 @@ async function testNotice(el) {
   try {
     let status = 'unavailable',
       played = false;
-    if (window.webkit?.messageHandlers?.testNotice) {
-      ({ status, played } = await window.webkit.messageHandlers.testNotice.postMessage(sound));
+    if (nativeTalk?.testNotice) {
+      ({ status, played } = await nativeTalk.testNotice.postMessage(sound));
     } else {
       if (sound) {
         playNoticeTone();
@@ -145,7 +145,7 @@ async function testNotice(el) {
     };
     output.textContent =
       tr(label[status] || '사용할 수 없는 알림입니다.') + (played ? ' · ' + tr('소리 재생') : '');
-    if (status === 'denied' && window.webkit?.messageHandlers?.testNotice)
+    if (status === 'denied' && nativeTalk?.testNotice)
       output.textContent +=
         '  ' +
         (uiLocale === 'ko'

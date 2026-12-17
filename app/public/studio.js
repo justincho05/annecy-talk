@@ -161,3 +161,133 @@ const ScreenShare = (() => {
   }
   return { start, watch, helper, stop };
 })();
+
+// The desktop chooser supplies a user-selected stream, never audio or camera access.
+async function windowsCapture(kind) {
+  const movie = kind === 'video';
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: movie ? 24 : 5 },
+      audio: false,
+    });
+    let blob;
+    if (movie) {
+      blob = await recordWindow(stream);
+    } else {
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      const frame = document.createElement('canvas');
+      frame.width = video.videoWidth;
+      frame.height = video.videoHeight;
+      frame.getContext('2d').drawImage(video, 0, 0);
+      stream.getTracks().forEach((t) => t.stop());
+      blob = await cropWindow(frame);
+    }
+    if (!blob?.size) return;
+    return new File(
+      [blob],
+      (movie ? '화면 녹화 ' : '화면 캡처 ') +
+        isoLocal(Date.now()).replace(':', '-') +
+        (movie ? '.webm' : '.png'),
+      { type: movie ? 'video/webm' : 'image/png' },
+    );
+  } catch (error) {
+    if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') throw error;
+  } finally {
+    stream?.getTracks().forEach((track) => track.stop());
+  }
+}
+function recordWindow(stream) {
+  return new Promise((resolve, reject) => {
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm', videoBitsPerSecond: 4500000 });
+    const button = document.createElement('button'),
+      chunks = [];
+    button.className = 'button danger winRecord';
+    button.textContent = '● 녹화 중 · 종료 (최대 30초)';
+    const stop = () => {
+      if (recorder.state !== 'inactive') recorder.stop();
+    };
+    recorder.ondataavailable = (e) => chunks.push(e.data);
+    recorder.onstop = () => {
+      clearTimeout(timer);
+      button.remove();
+      resolve(new Blob(chunks, { type: 'video/webm' }));
+    };
+    recorder.onerror = (e) => {
+      clearTimeout(timer);
+      button.remove();
+      reject(e.error);
+    };
+    button.onclick = stop;
+    stream.getVideoTracks()[0].onended = stop;
+    recorder.start(1000);
+    const timer = setTimeout(stop, 30000);
+    document.body.append(button);
+  });
+}
+function cropWindow(frame) {
+  return new Promise((resolve) => {
+    const picker = document.createElement('dialog');
+    picker.className = 'winCrop';
+    picker.innerHTML =
+      '<div>드래그해서 첨부할 영역을 선택하세요.<button class="button">취소</button><button class="button primary">전체 첨부</button></div>';
+    const [cancel, full] = picker.querySelectorAll('button');
+    const ctx = frame.getContext('2d'),
+      source = document.createElement('canvas');
+    source.width = frame.width;
+    source.height = frame.height;
+    source.getContext('2d').drawImage(frame, 0, 0);
+    picker.append(frame);
+    document.body.append(picker);
+    let anchor;
+    function point(e) {
+      const r = frame.getBoundingClientRect();
+      return [
+        Math.round(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * frame.width),
+        Math.round(Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) * frame.height),
+      ];
+    }
+    function rect(e) {
+      const [x, y] = point(e),
+        [a, b] = anchor;
+      return [Math.min(x, a), Math.min(y, b), Math.abs(x - a), Math.abs(y - b)];
+    }
+    function finish(image) {
+      picker.remove();
+      if (image) image.toBlob(resolve, 'image/png');
+      else resolve();
+    }
+    frame.onpointerdown = (e) => {
+      anchor = point(e);
+      frame.setPointerCapture(e.pointerId);
+    };
+    frame.onpointermove = (e) => {
+      if (!anchor) return;
+      const area = rect(e);
+      ctx.drawImage(source, 0, 0);
+      ctx.fillStyle = 'rgba(15,23,42,.52)';
+      ctx.fillRect(0, 0, frame.width, frame.height);
+      if (area[2] && area[3]) ctx.drawImage(source, ...area, ...area);
+    };
+    frame.onpointerup = (e) => {
+      if (!anchor) return;
+      const [x, y, w, h] = rect(e);
+      anchor = null;
+      if (w < 4 || h < 4) {
+        ctx.drawImage(source, 0, 0);
+        return;
+      }
+      const cropped = document.createElement('canvas');
+      cropped.width = w;
+      cropped.height = h;
+      cropped.getContext('2d').drawImage(source, x, y, w, h, 0, 0, w, h);
+      finish(cropped);
+    };
+    cancel.onclick = picker.oncancel = () => finish();
+    full.onclick = () => finish(source);
+    picker.showModal();
+  });
+}

@@ -168,3 +168,9 @@ html.night {
     grid-template-columns: repeat(4, 185px);
   }
 }
+.winCrop {max-width:96vw;max-height:95vh;border:none;border-radius:12px;padding:16px;margin:auto}
+.winCrop::backdrop {background:rgba(15,23,42,.72)}
+.winCrop canvas {display:block;max-width:90vw;max-height:76vh;touch-action:none;cursor:crosshair;margin:auto}
+.winCrop div {display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.winCrop button:first-child {margin-left:auto}
+.winRecord {position:fixed;z-index:10000;top:15px;left:50%;transform:translateX(-50%)}

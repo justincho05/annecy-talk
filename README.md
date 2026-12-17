@@ -1,5 +1,9 @@
 # Annecy Talk 3.0
 
+[Windows 설치 파일 다운로드](https://github.com/justincho05/annecy-talk/releases/tag/v3.0.0-windows.10) · [설치와 기존 Mac 팀 연결 방법](windows/README.md)
+
+Intel·AMD PC는 **x64**, Snapdragon PC와 Apple Silicon Mac의 Windows 11 가상 머신은 **ARM64**를 선택하세요.
+
 [3.0 기능별 사용 위치와 배포 전 확인 사항](ANNECY-3.0.md)을 먼저 확인하세요. 기존 대화 화면에서 **더보기 → 업무 도구**를 열면 새 협업 메뉴가 나옵니다. 기존 언어 사전에서 번역되지 않은 새 메뉴는 한국어로 표시됩니다.
 
 ## 첫 실행과 계정

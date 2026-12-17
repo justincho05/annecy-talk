@@ -483,7 +483,7 @@ function composer(r) {
     <div class="toolbar">${btn('composeMore', 'Plus', '추가 기능', '', 'plus', 19)}
     ${btn('attach', 'Paperclip', '파일 첨부', '', '', 19)}${btn('emoji', 'Smile', '이모지', '', '', 19)}${btn('mention', 'AtSign', '멤버 언급', '', '', 19)}${btn('formatting', 'Type', '텍스트 서식', '', '', 19)}
     <i class="divider"></i>${btn('newTask', 'SquareCheckBig', '할 일 등록', '', '', 18)}${btn('schedule', 'CalendarClock', '예약 전송', '', '', 19)}
-    ${window.webkit?.messageHandlers?.capture ? btn('capture', 'ScanLine', '영역 캡처', 'image', 'captureBtn', 18) + btn('capture', 'Video', '화면 녹화 · 최대 30초', 'video', 'captureBtn', 19) : ''}
+    ${(nativeTalk?.capture || (window.annecyWindows && navigator.mediaDevices?.getDisplayMedia)) ? btn('capture', 'ScanLine', '영역 캡처', 'image', 'captureBtn', 18) + btn('capture', 'Video', '화면 녹화 · 최대 30초', 'video', 'captureBtn', 19) : ''}
     <span class="spacer"></span><small>${state.prefs.enter ? '⌘ + Enter ' + tr('전송') : 'Shift + Enter ' + tr('줄바꿈')}</small><button class="send" title="전송" aria-label="전송" ${action('send')}>${icon('SendHorizontal', 18)}</button></div>
     </div></div>`;
 }
@@ -935,7 +935,7 @@ async function pairPhone(el) {
       },
       Math.max(0, pair.until - Date.now()),
     );
-    const native = window.webkit?.messageHandlers?.phoneQR;
+    const native = nativeTalk?.phoneQR;
     if (native) {
       try {
         const image = new Image();
@@ -1597,16 +1597,22 @@ async function act(el) {
       return;
     case 'capture': {
       const dest = current;
-      const encoded = await window.webkit.messageHandlers.capture.postMessage(id);
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
-      const video = id === 'video';
-      const file = new File(
-        [bytes],
-        (video ? '화면 녹화 ' : '화면 캡처 ') +
-          isoLocal(Date.now()).replace(':', '-') +
-          (video ? '.mov' : '.png'),
-        { type: video ? 'video/quicktime' : 'image/png' },
-      );
+      let file;
+      if (window.annecyWindows) {
+        file = await windowsCapture(id);
+        if (!file) return;
+      } else {
+        const encoded = await nativeTalk.capture.postMessage(id);
+        const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+        const video = id === 'video';
+        file = new File(
+          [bytes],
+          (video ? '화면 녹화 ' : '화면 캡처 ') +
+            isoLocal(Date.now()).replace(':', '-') +
+            (video ? '.mov' : '.png'),
+          { type: video ? 'video/quicktime' : 'image/png' },
+        );
+      }
       if (current !== dest) go(dest);
       await queueFiles([file]);
       toast('첨부했습니다. 전송 전에 확인해 주세요.');

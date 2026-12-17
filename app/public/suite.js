@@ -1,4 +1,5 @@
 'use strict';
+const nativeTalk = window.annecyWindows || window.webkit?.messageHandlers;
 // Session-aware persistence, account management, topic access and message delivery.
 const tokenId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');

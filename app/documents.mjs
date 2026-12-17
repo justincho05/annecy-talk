@@ -76,11 +76,12 @@ function office(buf) {
 async function ocr(buf) {
   const mac = join(import.meta.dirname, '../../AnnecyOCR');
   return new Promise((resolve, reject) => {
-    const cmd = existsSync(mac) ? mac : 'tesseract';
+    const bundled = process.platform === 'win32' && existsSync(join(import.meta.dirname, 'ocr.cjs'));
+    const cmd = bundled ? process.execPath : existsSync(mac) ? mac : 'tesseract';
     const child = execFile(
       cmd,
-      cmd === mac ? [] : ['stdin', 'stdout', '-l', 'kor+eng'],
-      { timeout: 30000, maxBuffer: 500000 },
+      bundled ? [join(import.meta.dirname, 'ocr.cjs')] : cmd === mac ? [] : ['stdin', 'stdout', '-l', 'kor+eng'],
+      { timeout: 30000, maxBuffer: 500000, windowsHide: true },
       (err, out) => (err ? reject(err) : resolve(out.trim())),
     );
     child.stdin.on('error', () => {});

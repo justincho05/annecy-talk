@@ -503,7 +503,7 @@ const Plus = (() => {
           button('pushOn', '기기 푸시 등록'),
           button('pushTest', '이 기기 수신 확인'),
           button('pushOff', '푸시 해제'),
-          window.webkit?.messageHandlers?.startup
+          nativeTalk?.startup
             ? button('startup', 'Mac 자동 실행 켜기', 'on') +
                 button('startup', '끄기', 'off') +
                 '<small id="startupState" aria-live="polite"></small>'
@@ -524,7 +524,7 @@ const Plus = (() => {
     );
     const label = prefsForm.querySelector('#startupState');
     if (label)
-      window.webkit.messageHandlers.startup
+      nativeTalk.startup
         .postMessage('status')
         .then((v) => {
           label.textContent = v;
@@ -532,7 +532,7 @@ const Plus = (() => {
         .catch(report);
   });
   on('startup', async (id) => {
-    const msg = await window.webkit.messageHandlers.startup.postMessage(id === 'on');
+    const msg = await nativeTalk.startup.postMessage(id === 'on');
     if ($('#startupState')) $('#startupState').textContent = msg;
     toast(msg);
   });

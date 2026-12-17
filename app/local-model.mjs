@@ -1,12 +1,26 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, rmdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 
-// No TCP listener, no public model endpoint, and no prompt log. Start on demand.
+// Mac uses a private socket. Windows uses authenticated loopback only.
+const windows = process.platform === 'win32';
+async function loopbackPort() {
+  const probe = createServer();
+  return new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const port = probe.address().port;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+let port, key;
 const root = process.env.ANNECY_LOCAL_AI;
-const bin = root && join(root, 'runtime', 'llama-server');
+const bin = root && join(root, 'runtime', windows ? 'llama-server.exe' : 'llama-server');
 const weights = root && join(root, 'model.gguf');
 export const localAvailable = Boolean(root && existsSync(weights) && existsSync(bin));
 export const localLabel = 'Qwen3 · local';
@@ -35,11 +49,14 @@ function request(path, body, ms) {
   return new Promise((resolve, reject) => {
     const req = http.request(
       {
-        socketPath: socket,
+        ...(windows ? { host: '127.0.0.1', port } : { socketPath: socket }),
         path,
         method: body ? 'POST' : 'GET',
         agent: false,
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(windows ? { Authorization: 'Bearer ' + key } : {}),
+        },
         signal: AbortSignal.timeout(ms),
       },
       (res) => {
@@ -66,13 +83,17 @@ function request(path, body, ms) {
 }
 async function start() {
   if (!localAvailable) throw new Error('missing model');
-  const dir = mkdtempSync('/tmp/annecy-model-');
-  const sock = (socket = join(dir, 'local.sock'));
+  const dir = windows ? null : mkdtempSync('/tmp/annecy-model-');
+  const sock = (socket = windows ? null : join(dir, 'local.sock'));
+  if (windows) {
+    port = await loopbackPort();
+    key = randomBytes(32).toString('hex');
+  }
   const proc = (child = spawn(
     bin,
     [
       '--host',
-      sock,
+      ...(windows ? ['127.0.0.1', '--port', String(port)] : [sock]),
       '-m',
       weights,
       '--no-webui',
@@ -89,13 +110,22 @@ async function start() {
     ],
     {
       stdio: 'ignore',
-      env: { HOME: process.env.HOME, PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR },
+      windowsHide: true,
+      env: windows
+        ? {
+            SystemRoot: process.env.SystemRoot,
+            TEMP: process.env.TEMP,
+            TMP: process.env.TMP,
+            LLAMA_API_KEY: key,
+          }
+        : { HOME: process.env.HOME, PATH: '/usr/bin:/bin', TMPDIR: process.env.TMPDIR },
     },
   ));
   proc.unref();
   proc.on('error', () => {});
   proc.once('close', () => {
     if (child === proc) child = undefined;
+    if (windows) return;
     try {
       unlinkSync(sock);
     } catch {}
@@ -106,7 +136,7 @@ async function start() {
   const limit = Date.now() + 95000;
   while (child === proc && Date.now() < limit) {
     await delay(250);
-    if (!existsSync(sock)) continue;
+    if (!windows && !existsSync(sock)) continue;
     try {
       if ((await request('/health', null, 2000)).status === 'ok') return;
     } catch {}
