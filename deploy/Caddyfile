@@ -1,0 +1,8 @@
+{$ANNECY_DOMAIN} {
+	request_body {
+		max_size 31MiB
+	}
+	reverse_proxy messenger:39172 {
+		flush_interval -1
+	}
+}

@@ -1,0 +1,11 @@
+work/
+.env
+.env.*
+*.sqlite3*
+assistant.json
+*.app/
+*.zip
+.DS_Store
+node_modules/
+backups/
+data/

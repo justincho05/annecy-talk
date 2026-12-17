@@ -1,0 +1,35 @@
+name: annecy-talk
+services:
+  messenger:
+    build: .
+    environment:
+      ANNECY_ORIGIN: "https://${ANNECY_DOMAIN:?Set ANNECY_DOMAIN in .env}"
+      ANNECY_SETUP: "${ANNECY_SETUP:-}"
+    volumes:
+      - talk_data:/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    stop_grace_period: 30s
+  gateway:
+    image: caddy:2-alpine
+    depends_on:
+      messenger:
+        condition: service_healthy
+    environment:
+      ANNECY_DOMAIN: "${ANNECY_DOMAIN:?Set ANNECY_DOMAIN in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+volumes:
+  talk_data:
+  caddy_data:
+  caddy_config:

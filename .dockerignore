@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!app/
+!app/**
+**/.DS_Store
+**/.env*
+**/assistant.json
+**/*.sqlite3*

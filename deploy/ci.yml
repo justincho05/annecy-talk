@@ -1,0 +1,24 @@
+name: Annecy Talk
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: for file in app/*.mjs app/public/*.js tests/*.mjs; do node --check "$file"; done
+      - run: node tests/integration.mjs
+      - run: node tests/hosting.mjs
+      - run: node tests/upgrade.mjs
+      - run: ANNECY_DOMAIN=talk.example.invalid docker compose config --quiet
+      - run: docker build --tag annecy-talk:test .
+      - run: docker run --rm -e ANNECY_DOMAIN=talk.example.invalid -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - run: npm install --no-save --no-package-lock playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/ui.mjs
+      - run: node tests/phone.mjs
