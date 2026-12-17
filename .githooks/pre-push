@@ -1,0 +1,15 @@
+#!/bin/bash
+# Validate the commit being pushed, independently of unstaged changes.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel)"
+if ! command -v node >/dev/null; then
+  export PATH="$root/work/node-v24.22.3-darwin-arm64/bin:$PATH"
+fi
+while read -r ref commit remote_name old; do
+  if [[ "$remote_name" != refs/heads/* || "$commit" =~ ^0+$ ]]; then continue; fi
+  echo "Annecy Talk · $commit"
+  dest="$(mktemp -d)"
+  git archive "$commit" | tar -x -C "$dest"
+  (cd "$dest" && bash scripts/check.sh --fast)
+  node -e 'require("node:fs").rmSync(process.argv[1], {recursive:true,force:true})' "$dest"
+done

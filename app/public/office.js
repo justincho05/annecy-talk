@@ -45,14 +45,14 @@ function directory() {
     groups = [...new Set([...departments, ...source.map(dept)])];
   function paint(q = '') {
     const hits = source.filter((m) =>
-      [m.name, dept(m), m.role].join(' ').toLowerCase().includes(q.toLowerCase()),
+      [m.name, dept(m), tr(dept(m)), m.role].join(' ').toLowerCase().includes(q.toLowerCase()),
     );
     const branch = (d) => {
       const team = hits.filter((m) => dept(m) === d);
       if (q && !team.length) return '';
-      return `<details ${q || team.length ? 'open' : ''}><summary>${h(d)} <small>${team.length}</small></summary>${team.map((m) => `<div class="teamrow">${avatar(m.id, 28, true)}<button class="staffLink" ${action('user', m.id)}>${h(m.name)}<small>${h(m.role)} · ${liveLabel(m)}</small></button>${m.id === state.me ? cta('room', '나와의 대화', state.rooms.find((r) => r.kind === 'self').id, 'subtle') : btn('newNote', 'Mail', '쪽지 보내기', m.id) + btn('dm', 'MessagesSquare', '채팅하기', m.id)}</div>`).join('')}</details>`;
+      return `<details ${q || team.length ? 'open' : ''}><summary>${h(tr(d))} <small>${team.length}</small></summary>${team.map((m) => `<div class="teamrow">${avatar(m.id, 28, true)}<button class="staffLink" ${action('user', m.id)}>${h(m.name)}<small>${h(m.role)} · ${h(tr(liveLabel(m)))}</small></button>${m.id === state.me ? cta('room', tr('나와의 대화'), state.rooms.find((r) => r.kind === 'self').id, 'subtle') : btn('newNote', 'Mail', '쪽지 보내기', m.id) + btn('dm', 'MessagesSquare', '채팅하기', m.id)}</div>`).join('')}</details>`;
     };
-    list.innerHTML = `<h3>${h(state.demo ? '주식회사 아네시' : state.name)} · ${hits.length}명</h3>${branch('대표이사')}<div class="branch">${branch('실장')}<div class="branch">${groups
+    list.innerHTML = `<h3>${h(state.demo ? '주식회사 아네시' : state.name)} · ${h(tr(hits.length + '명'))}</h3>${branch('대표이사')}<div class="branch">${branch('실장')}<div class="branch">${groups
       .filter((d) => !['대표이사', '실장', '관리계정'].includes(d))
       .map(branch)
       .join('')}</div></div>${branch('관리계정')}`;
@@ -97,9 +97,9 @@ function showNote(n) {
 function newNote(id, reply = false) {
   const peers = recipients(),
     groups = [...new Set(peers.filter(bulkEligible).map(dept))];
-  const chooser = `<div class="flex"><select id="bulk"><option value="">부서 목록</option><option value="*">전체 직원</option>${groups.map((g) => `<option value="${h(g)}">${h(g)}</option>`).join('')}</select>${cta('uncheck', '선택 해제', '', 'subtle')}</div>
+  const chooser = `<div class="flex"><select id="bulk"><option value="">부서 목록</option><option value="*">전체 직원</option>${groups.map((g) => `<option value="${h(g)}">${h(tr(g))}</option>`).join('')}</select>${cta('uncheck', '선택 해제', '', 'subtle')}</div>
  <small>일괄 선택 시 본인과 대표·실장 직책은 제외됩니다. 개인별로 추가할 수 있습니다.</small>
- <input type="search" id="memberQuery" placeholder="이름, 부서, 직책 검색"><div class="pickers notePick">${peers.map((m) => `<label class="check" data-filtername="${h([m.name, dept(m), m.role].join(' ').toLowerCase())}"><input type="checkbox" name="users" value="${m.id}" ${id === m.id ? 'checked' : ''}>${h(m.name)} <small>${h(dept(m))}</small></label>`).join('') || '<small>실제 팀원을 초대해 주세요.</small>'}</div>`;
+ <input type="search" id="memberQuery" placeholder="이름, 부서, 직책 검색"><div class="pickers notePick">${peers.map((m) => `<label class="check" data-filtername="${h([m.name, dept(m), tr(dept(m)), m.role].join(' ').toLowerCase())}"><input type="checkbox" name="users" value="${m.id}" ${id === m.id ? 'checked' : ''}>${h(m.name)} <small>${h(tr(dept(m)))}</small></label>`).join('') || '<small>실제 팀원을 초대해 주세요.</small>'}</div>`;
   modal(
     reply ? '쪽지 답장' : '쪽지 쓰기',
     (reply ? `<b>${h(named(id).name)}</b><input hidden name="users" value="${id}">` : chooser) +
@@ -127,7 +127,7 @@ function officeMenu() {
     line('threads', 'MessageCircle', '안 읽은 답글') +
     line('draftList', 'Pencil', '작성 중인 답글') +
     line('assistant', 'Sparkles', 'AI 도우미') +
-    `<a class="line" href="https://annecyworks.com/" target="_blank" rel="noreferrer">${icon('Globe', 17)}아네시 웍스 접속하기</a><hr>`
+    `<a class="line" href="https://annecyworks.com/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${icon('Globe', 17)}아네시 웍스 접속하기</a><hr>`
   );
 }
 function inboxSummary() {

@@ -1,3 +1,13 @@
+import {
+  localAvailable,
+  localLabel,
+  localTranslate,
+  infer,
+  languageNames,
+  obj,
+  string,
+} from './local-model.mjs';
+import { lookup } from './web-search.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -39,9 +49,13 @@ const webKey =
   process.env.ANNECY_SEARCH_TOKEN ||
   settings.searchToken ||
   (chat && web && chat.origin === web.origin ? key : null);
+const localChat = !endpoint && localAvailable;
+const localSearch = !search && localAvailable && settings.publicSearch !== false;
 export const aiStatus = () => ({
-  chat: model && chat ? chat.host : '',
-  web: webModel && web ? web.host : '',
+  chat: model && chat ? chat.host : localChat ? localLabel : '',
+  localChat,
+  localSearch,
+  web: webModel && web ? web.host : localSearch ? 'Wikipedia + Google News' : '',
 });
 const usage = new Map();
 let busy = 0;
@@ -49,6 +63,18 @@ async function provider(s, searching, body, check) {
   const target = searching ? web : chat;
   check(target && body.model, 'AI 제공자가 연결되지 않았습니다.', 503);
   const token = searching ? webKey : key;
+  return limited(s, check, async () => {
+    const response = await fetch(target, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(65000),
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: JSON.stringify(body),
+    });
+    if (response.ok) return await response.json();
+  });
+}
+async function limited(s, check, fn) {
   const id = s.team + '/' + s.user,
     now = Date.now();
   const calls = (usage.get(id) || []).filter((ts) => now - ts < 86400000);
@@ -61,15 +87,10 @@ async function provider(s, searching, body, check) {
   usage.set(id, calls);
   busy++;
   try {
-    const response = await fetch(target, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(65000),
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify(body),
-    });
-    if (response.ok) return await response.json();
-  } catch {
+    const result = await fn();
+    if (result) return result;
+  } catch (err) {
+    if (err.status) throw err;
   } finally {
     busy--;
   }
@@ -100,9 +121,14 @@ async function complete(s, instruction, data, check) {
 export async function aiRequest(s, b, t, eligible, check, str) {
   const language = t.preferences[s.user].language;
   if (b.kind === 'search') {
-    check(web && b.provider === web.host, '검색 연결을 확인하세요.', 400);
+    check(aiStatus().web && b.provider === aiStatus().web, '검색 연결을 확인하세요.', 400);
     check(Array.isArray(b.turns) && b.turns.length % 2 === 1 && b.turns.length <= 15);
     const turns = b.turns.map((v, i) => ({ role: i % 2 ? 'assistant' : 'user', content: str(v, 8000) }));
+    if (localSearch) {
+      const result = await limited(s, check, () => lookup(turns, language, check));
+      eligible();
+      return result;
+    }
     const result = await provider(
       s,
       true,
@@ -145,10 +171,10 @@ export async function aiRequest(s, b, t, eligible, check, str) {
   };
   if (b.kind === 'translate') {
     check(
-      chat &&
-        b.provider === chat.host &&
+      aiStatus().chat &&
+        b.provider === aiStatus().chat &&
         t.preferences[s.user].auto &&
-        t.preferences[s.user].provider === chat.host,
+        t.preferences[s.user].provider === b.provider,
       '번역 연결을 확인하세요.',
       400,
     );
@@ -157,15 +183,24 @@ export async function aiRequest(s, b, t, eligible, check, str) {
     if (!selected.length) return { items: [] };
     const data = selected.map((m) => ({ id: m.id, text: material(m) }));
     check(JSON.stringify(data).length <= 50000);
-    const reply = await complete(
-      s,
-      'Translate into ' +
-        language +
-        '. Preserve names, URLs and formatting. Return {"items":[{"id":"same id","text":"translation"}]}.',
-      data,
-      check,
-    );
+    const reply = localChat
+      ? await limited(s, check, () => localTranslate(data, language, check))
+      : await complete(
+          s,
+          'Translate into ' +
+            language +
+            '. Preserve names, URLs and formatting. Return {"items":[{"id":"same id","text":"translation"}]}.',
+          data,
+          check,
+        );
     verify(selected);
+    check(
+      t.preferences[s.user].language === language &&
+        t.preferences[s.user].auto &&
+        t.preferences[s.user].provider === b.provider,
+      '대화나 언어 설정이 바뀌었습니다. 다시 시도해 주세요.',
+      409,
+    );
     check(Array.isArray(reply.items), '번역 결과가 올바르지 않습니다.', 502);
     return {
       items: selected.map((m) => ({
@@ -190,7 +225,10 @@ export async function aiRequest(s, b, t, eligible, check, str) {
   const selected = [];
   let characters = 0;
   for (const m of set.slice(offset, offset + 100)) {
-    if (characters + material(m).length > 42000) break;
+    if (characters + material(m).length > (b.provider && localChat ? 3600 : 42000)) {
+      check(selected.length, '메시지가 길어 나누어 번역해야 합니다.', 400);
+      break;
+    }
     selected.push(m);
     characters += material(m).length;
   }
@@ -203,16 +241,35 @@ export async function aiRequest(s, b, t, eligible, check, str) {
   const groups = ['주요 내용', '결정된 내용', '해야 할 일', '확인이 필요한 내용'];
   let items = [];
   if (b.provider && input.length) {
-    check(chat && b.provider === chat.host, 'AI 제공자 설정이 변경되었습니다.', 400);
-    const res = await complete(
-      s,
-      'Summarize the chat in ' +
-        language +
-        '. Use section 0 highlights, 1 decisions, 2 tasks, 3 open questions. Each item must cite its source index. Return {"items":[{"section":0,"index":0,"text":"..."}]}.',
-      input,
-      check,
-    );
+    check(aiStatus().chat && b.provider === aiStatus().chat, 'AI 제공자 설정이 변경되었습니다.', 400);
+    const index = { type: 'integer' };
+    const res = localChat
+      ? await limited(s, check, () =>
+          infer(
+            'Summarize messages in ' +
+              languageNames[language] +
+              '. Use sections 0 highlights, 1 decisions, 2 tasks, 3 open questions. Cite the exact zero-based input index for each item. Return {"items":[{"section":0,"index":0,"text":"summary"}]}.',
+            input,
+            obj({
+              items: { type: 'array', items: obj({ section: index, index, text: string }), maxItems: 12 },
+            }),
+            check,
+          ),
+        )
+      : await complete(
+          s,
+          'Summarize the chat in ' +
+            language +
+            '. Use section 0 highlights, 1 decisions, 2 tasks, 3 open questions. Each item must cite its source index. Return {"items":[{"section":0,"index":0,"text":"..."}]}.',
+          input,
+          check,
+        );
     verify(selected);
+    check(
+      t.preferences[s.user].language === language,
+      '대화나 언어 설정이 바뀌었습니다. 다시 시도해 주세요.',
+      409,
+    );
     check(Array.isArray(res.items), '요약 형식 오류입니다.', 502);
     for (const item of res.items.slice(0, 20)) {
       if (

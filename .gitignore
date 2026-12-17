@@ -9,3 +9,5 @@ assistant.json
 node_modules/
 backups/
 data/
+*.gguf
+local-ai/

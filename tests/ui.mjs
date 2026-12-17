@@ -13,7 +13,10 @@ const s = spawn(process.execPath, ['app/server.mjs'], {
 let browser;
 try {
   const url = String((await once(s.stdout, 'data'))[0]).trim();
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.ANNECY_CHROMIUM || undefined,
+  });
   const errors = [];
   const page = async (mobile) => {
     const p = await browser.newPage(

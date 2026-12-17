@@ -1,0 +1,13 @@
+# Test only. Use a unique project, local DNS and an ephemeral loopback port.
+services:
+  messenger:
+    restart: "no"
+    healthcheck:
+      interval: 3s
+      start_period: 2s
+  gateway:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1::443"
+    environment:
+      ANNECY_DOMAIN: localhost

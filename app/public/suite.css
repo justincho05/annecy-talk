@@ -356,3 +356,37 @@ html:not([lang='ko']) .teamfoot .line {
     min-width: 0;
   }
 }
+
+/* Localized copy can be longer than a single control row. */
+html:not([lang='ko']) .dialog .line,
+html:not([lang='ko']) .dialog .button,
+html:not([lang='ko']) .popover .line span {
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+  overflow-wrap: anywhere;
+}
+.rtlText :is(.dialog label, .dialog h2, .dialog p, .dialog > .inner > small, .line span, .translation p) {
+  direction: rtl;
+  text-align: start;
+}
+#noticeStatus:not(:empty),
+#searchBusy:not(:empty) {
+  display: block;
+  padding: 8px 0;
+}
+#answerList .aiResult a {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--blue);
+}
+#answerList .aiResult details {
+  padding: 5px 0;
+  font-size: 13px;
+}
+#answerList .aiResult summary {
+  cursor: pointer;
+}
+#answerList .aiResult p {
+  margin: 7px 0;
+}

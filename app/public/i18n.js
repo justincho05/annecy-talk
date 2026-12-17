@@ -48,7 +48,7 @@ const equivalents = {
   '새 토픽 만들기': '채널 만들기',
   '통합 검색': '메시지 검색',
   즐겨찾기: '즐겨찾기 채널',
-  '새 메시지 알림': '전체 알림',
+  '새 메시지 알림': '모든 새 메시지',
   직책: '직무',
   댓글: '답글',
   '댓글 보내기': '답장 보내기',
@@ -78,9 +78,30 @@ const equivalents = {
   '현재 공지 보기': '고정 메시지',
   '표시할 항목이 없습니다.': '검색 결과가 없습니다.',
   '입력 중…': '{0}님이 입력 중…',
+
+  '컴퓨터 알림 켜기': '시스템 알림 켜기',
+  '전체 검색': '메시지 검색',
+  '대화방 알림': '이 대화 알림',
+  '대화방 멤버': '직원 목록',
+  '이름, 부서, 직책으로 검색': '이름, 부서, 직책 검색',
+  '삭제된 메시지입니다.': '삭제한 메시지입니다.',
+
+  '채팅 보기': '대화',
+  '보드 보기': '게시판',
+  '내용을 입력하세요': '메시지 작성',
+  '이름을 입력하세요': '이름',
+  '전체 팀원': '전체 직원',
 };
 function tr(s) {
   if (uiLocale === 'ko') return s;
+  if (!Object.hasOwn(dictionary, s)) {
+    const shortcut = s.match(/^(⌘ [JKF]|Esc)　(.+)$/);
+    if (shortcut) return shortcut[1] + '　' + tr(shortcut[2]);
+    const team = s.match(/^해외영업([123])팀$/);
+    if (team) return tr('해외영업') + ' ' + team[1];
+    const count = s.match(/^(\d+)명$/);
+    if (count && dictionary['{0}명']) return dictionary['{0}명'].replace('{0}', count[1]);
+  }
   const value = Object.hasOwn(dictionary, s) ? dictionary[s] : dictionary[equivalents[s]];
   return typeof value === 'string' ? value.replace('{0}', '') : s;
 }
@@ -93,13 +114,13 @@ function translateNode(node) {
       !v ||
       !el ||
       el.closest(
-        '.staffLink,.profile p,.destination,.info h3,.info p,.chip,.msgtext,.translation,.excerpt,.org .staffLink,.roomtitle,.filetile,.teamrow .staffLink,#tree summary,.aiResult,.msgbody h3,.profile h2,.teamname,.check .avatar,.meta button,.ballots,.noteRow,textarea,[data-do="room"],[data-do="user"],.pinned .cut,.poll button span,[data-filtername]',
+        '.noTranslate,.staffLink,.profile p,.destination,.info h3,.info p,.chip,.msgtext,.translation,.excerpt,.org .staffLink,.roomtitle,.filetile,.teamrow .staffLink,#tree summary,.aiResult,.msgbody h3,.profile h2,.teamname,.check .avatar,.meta button,.ballots,.noteRow,textarea,[data-do="room"],[data-do="user"],.pinned .cut,.poll button span,[data-filtername]',
       )
     )
       return;
     if (!/[가-힣]/.test(v)) return;
     const next = tr(v);
-    if (next !== v) node.data = node.data.replace(v, next);
+    if (next !== v) node.data = node.data.replace(v, () => next);
     return;
   }
   if (node.nodeType !== 1 || node.matches('script,style,svg')) return;
@@ -124,6 +145,7 @@ async function setLanguage(code) {
     dictionary = dict;
     uiLocale = code;
     document.documentElement.lang = code;
+    document.documentElement.classList.toggle('rtlText', code === 'ar');
     if (state) render();
     translateNode($('#overlay'));
   } catch {
@@ -173,13 +195,28 @@ async function processTranslations() {
       waiting.delete(id);
       continue;
     }
-    if (batch.length >= 8 || length + m.text.length > 35000) break;
+    if (
+      batch.length >= 8 ||
+      (batch.length && length + (m.text || '').length > (state.ai.localChat ? 1200 : 35000))
+    )
+      break;
     waiting.delete(id);
     batch.push([m.id, textKey(m)]);
-    length += m.text.length;
+    length += (m.text || '').length;
   }
   if (!batch.length) return;
   translating = true;
+  const progress = [];
+  for (const [id] of batch)
+    for (const prefix of ['msg-', 'detail-']) {
+      const body = document.getElementById(prefix + id)?.querySelector('.msgbody');
+      if (!body) continue;
+      const info = document.createElement('small');
+      info.className = 'modelProgress';
+      info.textContent = tr('자동 번역') + ' · ' + tr('불러오는 중…');
+      body.append(info);
+      progress.push(info);
+    }
   try {
     const res = await api('/ai', {
       kind: 'translate',
@@ -191,6 +228,7 @@ async function processTranslations() {
   } catch {
     for (const [, key] of batch) failed.add(key);
   } finally {
+    progress.forEach((node) => node.remove());
     translating = false;
     if (!composing) render();
     if (waiting.size) setTimeout(processTranslations, 500);
@@ -210,14 +248,14 @@ function assistantMenu() {
     line('language', 'Globe', '언어 및 번역') +
       line('summary', 'FileText', '대화 요약') +
       line('webSearch', 'Search', 'AI 검색') +
-      `<small>${state.ai.chat ? h(state.ai.chat) : '번역 모델 미연결 · 기본 요약은 이 서버에서 처리합니다.'}</small>`,
+      `<small>${state.ai.chat ? h(state.ai.chat) : tr('번역 모델 미연결')}</small>`,
   );
 }
 function languageMenu() {
   modal(
     '언어 및 번역',
     pick('내 언어', 'language', Object.entries(languages), state.prefs.language) +
-      `<label class="check"><input name="auto" type="checkbox" ${state.prefs.auto && state.prefs.provider === state.ai.chat ? 'checked' : ''} ${state.ai.chat ? '' : 'disabled'}>자동 번역</label><p>${state.ai.chat ? '자동 번역을 켜면 화면에 보이는 대화와 댓글의 텍스트를 ' + h(state.ai.chat) + '에 전송합니다.' : '메뉴는 모델 없이 전환됩니다. 메시지 번역은 관리자가 모델을 연결해야 합니다.'}</p>`,
+      `<label class="check"><input name="auto" type="checkbox" ${state.prefs.auto && state.prefs.provider === state.ai.chat ? 'checked' : ''} ${state.ai.chat ? '' : 'disabled'}>자동 번역</label><p>${state.ai.localChat ? '<b>' + h(tr('로컬 번역')) + '</b> · Qwen3<br>' + h(tr('표시 중인 대화와 댓글만 번역합니다.')) : state.ai.chat ? '자동 번역을 켜면 화면에 보이는 대화와 댓글의 텍스트를 ' + h(state.ai.chat) + '에 전송합니다.' : '메뉴는 모델 없이 전환됩니다. 메시지 번역은 관리자가 모델을 연결해야 합니다.'}</p>`,
     '저장',
     'language',
   );
@@ -248,7 +286,13 @@ function summaryMenu() {
     ) +
       `<div class="flex" id="dates" hidden>${field('시작일', 'from', today, '', true, 20, 'date')}${field('종료일', 'to', today, '', true, 20, 'date')}</div><p>안 읽은 메시지는 방에 들어온 시점 기준이며, 기간 요약은 답글을 포함합니다. 첨부파일 내용은 제외됩니다.</p>` +
       (state.ai.chat
-        ? checkBox('external', 'AI 요약 · 작성자와 원문을 ' + state.ai.chat + '에 전송', false)
+        ? checkBox(
+            'external',
+            state.ai.localChat
+              ? h(tr('AI 요약')) + ' · Qwen3'
+              : 'AI 요약 · 작성자와 원문을 ' + h(state.ai.chat) + '에 전송',
+            false,
+          )
         : '<small>기본 요약 · 이 서버에서 주요 문장을 분류합니다.</small>') +
       '<div id="digest"></div>',
     '요약하기',
@@ -259,10 +303,18 @@ function summaryMenu() {
 async function summarize(offset) {
   const target = $('#digest');
   if (!target) return;
-  const page = await api('/ai', { ...summaryQuery, offset });
+  const loader = document.createElement('small');
+  loader.textContent = tr('대화를 요약하는 중…');
+  target.append(loader);
+  let page;
+  try {
+    page = await api('/ai', { ...summaryQuery, offset });
+  } finally {
+    loader.remove();
+  }
   if (!target.isConnected) return;
   target.innerHTML =
-    `<small>${page.count}개 · ${summaryQuery.provider ? 'AI 요약' : '기본 요약'}</small>` +
+    `<small>${page.count}${uiLocale === 'ko' ? '개' : ''} · ${h(tr(summaryQuery.provider ? 'AI 요약' : '기본 요약'))}</small>` +
     page.items
       .map(
         (i) =>
@@ -274,7 +326,7 @@ async function summarize(offset) {
 function webMenu() {
   modal(
     'AI 검색',
-    `<p>${state.ai.web ? '질문과 이 창의 최근 대화를 ' + h(state.ai.web) + '에 전송합니다. 회사 채팅은 자동으로 읽지 않습니다.' : '웹 검색 제공자가 연결되지 않았습니다. 관리자에게 연결 설정을 요청하세요.'}</p><div id="answerList"></div>` +
+    `<p>${state.ai.localSearch ? '<b>Qwen3 · Wikipedia · Google News</b><br>' + h(tr('검색어만 외부 검색 서비스에 전송합니다.')) + ' ' + h(tr('회사 대화는 공유하지 않습니다.')) : state.ai.web ? '질문과 이 창의 최근 대화를 ' + h(state.ai.web) + '에 전송합니다. 회사 채팅은 자동으로 읽지 않습니다.' : '웹 검색 제공자가 연결되지 않았습니다. 관리자에게 연결 설정을 요청하세요.'}</p><div id="answerList"></div><small id="searchBusy" role="status"></small>` +
       (state.ai.web
         ? area('질문이나 링크를 입력하세요', 'question') + cta('newSearch', '새 대화', '', 'subtle')
         : ''),
@@ -283,13 +335,26 @@ function webMenu() {
   );
   renderAnswers();
 }
+function sourceLinks(a) {
+  const links = a.sources.map(
+    (x, i) =>
+      `<a href="${h(x.url)}" target="_blank" rel="noopener noreferrer">[${i + 1}] ${h(x.title)} ↗</a>`,
+  );
+  if (!a.query || links.length < 2) return links.join('<br>');
+  const chosen = links.findIndex((_, i) => a.answer.includes('[' + (i + 1) + ']'));
+  const primary = links.splice(Math.max(0, chosen), 1)[0];
+  return (
+    primary +
+    `<details><summary>${h(tr('더 보기'))} · ${links.length}</summary>${links.join('<br>')}</details>`
+  );
+}
 function renderAnswers() {
   const box = $('#answerList');
   if (!box) return;
   box.innerHTML = answers
     .map(
       (a) =>
-        `<section class="aiResult"><b>${h(a.question)}</b><p class="msgtext">${rich(a.answer)}</p>${a.sources.map((x) => `<a href="${h(x.url)}" target="_blank" rel="noreferrer">${h(x.title)} ↗</a>`).join('<br>')}</section>`,
+        `<section class="aiResult"><b>${h(a.question)}</b><p class="msgtext">${a.query ? h(a.answer) : rich(a.answer)}</p>${sourceLinks(a)}</section>`,
     )
     .join('');
   box.scrollTop = box.scrollHeight;
@@ -372,11 +437,23 @@ async function assistantSubmit(kind, form, b) {
   }
   if (kind === 'web') {
     const list = [...turns.slice(-12), b.question.trim()];
-    const res = await api('/ai', { kind: 'search', turns: list, provider: state.ai.web });
-    turns = [...list, res.answer];
-    answers.push({ ...res, question: b.question });
-    form.elements.question.value = '';
-    renderAnswers();
+    if (!list.at(-1) || form.dataset.working) return true;
+    form.dataset.working = 'yes';
+    const busy = form.querySelector('#searchBusy');
+    busy.textContent = tr('검색 중…');
+    form.elements.question.readOnly = true;
+    try {
+      const res = await api('/ai', { kind: 'search', turns: list, provider: state.ai.web });
+      if (!form.isConnected) return true;
+      turns = [...list, res.answer];
+      answers.push({ ...res, question: b.question });
+      form.elements.question.value = '';
+      renderAnswers();
+    } finally {
+      delete form.dataset.working;
+      form.elements.question.readOnly = false;
+      busy.textContent = '';
+    }
     return true;
   }
   return false;

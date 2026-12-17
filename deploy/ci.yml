@@ -1,5 +1,5 @@
 name: Annecy Talk
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -13,6 +13,7 @@ jobs:
           node-version: '24'
       - run: for file in app/*.mjs app/public/*.js tests/*.mjs; do node --check "$file"; done
       - run: node tests/integration.mjs
+      - run: node tests/locales.mjs
       - run: node tests/hosting.mjs
       - run: node tests/upgrade.mjs
       - run: ANNECY_DOMAIN=talk.example.invalid docker compose config --quiet
@@ -22,3 +23,4 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node tests/ui.mjs
       - run: node tests/phone.mjs
+      - run: node tests/https.mjs

@@ -65,9 +65,8 @@ function notificationFields() {
       'keep',
     ) +
     (p.quiet > Date.now() ? `<small>${timeOf(p.quiet)}까지 방해 금지</small>` : '') +
-    (window.Notification && Notification.permission === 'default' && !window.webkit?.messageHandlers?.notify
-      ? cta('allowNotifications', '컴퓨터 알림 켜기', '', '')
-      : '')
+    cta('testNotice', '알림 테스트', '', 'subtle') +
+    '<small id="noticeStatus" role="status"></small>'
   );
 }
 function allowed(m, p = state.prefs) {
@@ -82,7 +81,18 @@ function allowed(m, p = state.prefs) {
 let audioCtx;
 function alertUser(text) {
   toast(text);
-  if (state.prefs.sound && audioCtx && (!window.webkit?.messageHandlers?.notify || document.hasFocus())) {
+  if (state.prefs.sound && (!window.webkit?.messageHandlers?.notify || document.hasFocus())) playNoticeTone();
+  if (window.webkit?.messageHandlers?.notify)
+    window.webkit.messageHandlers.notify.postMessage({ text, sound: !!state.prefs.sound });
+  else if (window.Notification?.permission === 'granted' && document.hidden)
+    try {
+      new Notification('Annecy Talk', { body: text, silent: true });
+    } catch {}
+}
+function playNoticeTone() {
+  if (!audioCtx && window.AudioContext) audioCtx = new AudioContext();
+  if (audioCtx) {
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     const tone = audioCtx.createOscillator(),
       gain = audioCtx.createGain();
     gain.gain.value = 0.07;
@@ -92,12 +102,52 @@ function alertUser(text) {
     tone.start();
     tone.stop(audioCtx.currentTime + 0.11);
   }
-  if (window.webkit?.messageHandlers?.notify)
-    window.webkit.messageHandlers.notify.postMessage({ text, sound: !!state.prefs.sound });
-  else if (window.Notification?.permission === 'granted' && document.hidden)
-    try {
-      new Notification('Annecy Talk', { body: text });
-    } catch {}
+}
+async function testNotice(el) {
+  const output = $('#noticeStatus'),
+    sound = $('#dialog [name=sound]').checked;
+  el.disabled = true;
+  try {
+    let status = 'unavailable',
+      played = false;
+    if (window.webkit?.messageHandlers?.testNotice) {
+      ({ status, played } = await window.webkit.messageHandlers.testNotice.postMessage(sound));
+    } else {
+      if (sound) {
+        playNoticeTone();
+        played = audioCtx?.state === 'running';
+      }
+      if (window.Notification) {
+        status =
+          Notification.permission === 'default'
+            ? await Notification.requestPermission()
+            : Notification.permission;
+        if (status === 'granted') {
+          const notification = new Notification('Annecy Talk', { body: tr('알림 테스트'), silent: true });
+          status = 'accepted';
+          setTimeout(() => notification.close(), 5000);
+        }
+      }
+    }
+    const label = {
+      accepted: '알림을 보냈습니다.',
+      delivered: '알림을 보냈습니다.',
+      denied: '알림 권한이 필요합니다.',
+      default: '알림 권한이 필요합니다.',
+    };
+    output.textContent =
+      tr(label[status] || '사용할 수 없는 알림입니다.') + (played ? ' · ' + tr('소리 재생') : '');
+    if (status === 'denied' && window.webkit?.messageHandlers?.testNotice)
+      output.textContent +=
+        '  ' +
+        (uiLocale === 'ko'
+          ? '시스템 설정 → 알림 → Annecy Talk'
+          : 'System Settings → Notifications → Annecy Talk');
+  } catch {
+    output.textContent = tr('알림을 확인하려면 시스템 설정을 열어 주세요.');
+  } finally {
+    el.disabled = false;
+  }
 }
 function incoming(next) {
   const m = next.messages
@@ -375,8 +425,8 @@ async function toolsAction(a, id, el) {
         'roomMode',
       );
       break;
-    case 'allowNotifications':
-      await Notification.requestPermission();
+    case 'testNotice':
+      await testNotice(el);
       break;
     default:
       return assistantAction(a, id, el);

@@ -1367,7 +1367,7 @@ async function act(el) {
           line('language', 'AtSign', '언어 및 번역') +
           line('account', 'UserRound', '직원 계정') +
           (state.owner ? line('backup', 'FolderOpen', '지금 백업') : '') +
-          '<small>Annecy Talk 2.0</small>',
+          '<small>Annecy Talk 2.1</small>',
         '저장',
         'settings',
       );

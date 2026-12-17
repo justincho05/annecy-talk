@@ -12,8 +12,20 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     private var capture: Process?
     private var downloads = Set<WKDownload>()
     private var quitting = false
+    private lazy var notifications = TalkNotifications()
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        if CommandLine.arguments.contains("--check-notification") {
+            DispatchQueue.main.asyncAfter(deadline: .now()+40.0) {
+                NSLog("notice verification timed out")
+                NSApp.terminate(nil)
+            }
+            notifications.check(true) { state, played in
+                print("macOS notification=\(state) soundFinished=\(played)")
+                NSApp.terminate(nil)
+            }
+            return
+        }
         setupMenu()
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let rect = NSRect(x: 0, y: 0, width: min(1320, screen.width - 16), height: min(890, screen.height - 44))
@@ -26,6 +38,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         window.delegate = self
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "notify")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "testNotice")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "capture")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "phoneQR")
         config.websiteDataStore = .default()
@@ -37,6 +50,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         NSApp.activate(ignoringOtherApps: true)
         launchServer()
     }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     func setupMenu() {
         let bar = NSMenu()
         let appItem = bar.addItem(withTitle: "Annecy Talk", action: nil, keyEquivalent: "")
@@ -68,10 +82,13 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard let base = Bundle.main.resourceURL else { return }
         let process = Process()
         process.executableURL = base.appendingPathComponent("node")
-        process.arguments = ["--disable-warning=ExperimentalWarning", base.appendingPathComponent("v2/app/server.mjs").path]
+        process.arguments = ["--disable-warning=ExperimentalWarning", base.appendingPathComponent("v21/app/server.mjs").path]
         process.currentDirectoryURL = base
         var env = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "ANNECY_PARENT": String(ProcessInfo.processInfo.processIdentifier)]
         if let tmp = ProcessInfo.processInfo.environment["TMPDIR"] { env["TMPDIR"] = tmp }
+        if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            env["ANNECY_LOCAL_AI"] = support.appendingPathComponent("Annecy Talk/local-ai").path
+        }
         process.environment = env
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -102,7 +119,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         alert.beginSheetModal(for: window)
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        window.makeKeyAndOrderFront(nil)
+        window?.makeKeyAndOrderFront(nil)
         return true
     }
     func applicationWillTerminate(_ note: Notification) {
@@ -167,6 +184,15 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
                                replyHandler: @escaping (Any?, String?) -> Void) {
+        if message.name == "testNotice" {
+            guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
+                message.frameInfo.securityOrigin.port == origin?.port, NSApp.isActive, window.isKeyWindow,
+                let audible = message.body as? Bool else { replyHandler(nil, "Unavailable"); return }
+            notifications.check(audible) { status, played in
+                replyHandler(["status": status, "played": played], nil)
+            }
+            return
+        }
         if message.name == "phoneQR" {
             guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
                   message.frameInfo.securityOrigin.port == origin?.port,
@@ -225,24 +251,22 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         do { try process.run() } catch { capture = nil;replyHandler(nil, error.localizedDescription) }
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "notify", message.frameInfo.isMainFrame, let data = message.body as? [String:Any], let body = data["text"] as? String else {return}
+        guard message.name == "notify", message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == "127.0.0.1", message.frameInfo.securityOrigin.port == origin?.port,
+              let data = message.body as? [String:Any], let body = data["text"] as? String else {return}
         if NSApp.isActive && window.isKeyWindow {return}
         NSApp.dockTile.badgeLabel = "•"
-        let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options:[.alert,.sound]) { allowed,_ in
-            if allowed {
-                let content = UNMutableNotificationContent()
-                content.title = "Annecy Talk"
-                content.body = body
-                if data["sound"] as? Bool == true { content.sound = .default }
-                center.add(UNNotificationRequest(identifier:UUID().uuidString, content:content, trigger:nil))
-            }
-        }
+        notifications.send(body, audible: data["sound"] as? Bool == true) { _ in }
     }
     func windowDidBecomeKey(_ notification: Notification) { NSApp.dockTile.badgeLabel = nil }
 }
-let app = NSApplication.shared
-let delegate = TalkApp()
-app.delegate = delegate
-app.setActivationPolicy(.regular)
-app.run()
+@main
+enum Main {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = TalkApp()
+        app.delegate = delegate
+        app.setActivationPolicy(.regular)
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}
