@@ -18,6 +18,7 @@ const { spawn } = require('node:child_process');
 const { createInterface } = require('node:readline');
 const { once } = require('node:events');
 const { pathToFileURL } = require('node:url');
+const { displayChoices } = require('./display-choices.cjs');
 const resources = resolve(__dirname, '..'),
   win32 = process.platform === 'win32';
 const root = win32 ? join(process.env.LOCALAPPDATA, 'Annecy Talk') : app.getPath('userData');
@@ -146,7 +147,7 @@ function validPanel(event) {
     event.senderFrame.url === pathToFileURL(panelFile).href
   );
 }
-function openPanel(data, onSelect, onClosed) {
+function openPanel(data, onSelect, onClosed, listSources) {
   if (panel) {
     panel.window.focus();
     return false;
@@ -166,16 +167,26 @@ function openPanel(data, onSelect, onClosed) {
   modal.setMenu(null);
   modal.webContents.on('will-navigate', (e) => e.preventDefault());
   modal.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  panel = { window: modal, data, onSelect };
+  panel = { window: modal, data, onSelect, listSources };
   modal.once('closed', () => {
     panel = null;
     onClosed?.();
   });
-  modal.once('ready-to-show', () => modal.show());
-  modal.loadFile(panelFile).catch(() => modal.destroy());
+  modal.once('ready-to-show', () => {
+    if (!modal.isDestroyed()) modal.show();
+  });
+  modal.webContents.once('render-process-gone', () => {
+    if (!modal.isDestroyed()) modal.destroy();
+  });
+  modal.loadFile(panelFile).catch(() => {
+    if (!modal.isDestroyed()) modal.destroy();
+  });
   return true;
 }
 ipcMain.handle('panel:details', (event) => (validPanel(event) ? panel.data : null));
+ipcMain.handle('panel:sources', (event, previews) =>
+  validPanel(event) && panel.listSources ? panel.listSources(previews === true) : null,
+);
 ipcMain.handle('panel:select', (event, value) => (validPanel(event) ? panel.onSelect(value) : null));
 function chooseServer() {
   restore();
@@ -229,7 +240,7 @@ function chooseServer() {
     await openTeam(next?.link);
   });
 }
-async function chooseDisplay(request, callback) {
+function chooseDisplay(request, callback) {
   let done = false;
   const finish = (source) => {
     if (!done) {
@@ -247,18 +258,20 @@ async function chooseDisplay(request, callback) {
       !win.isFocused()
     )
       return finish();
-    const sources = await desktopCapturer.getSources({
-      types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 180 },
-    });
-    if (!sources.length || !allowFrame(request.frame)) return finish();
+    const frame = request.frame;
+    const choices = displayChoices(desktopCapturer, () => !done && allowFrame(frame));
     const opened = openPanel(
-      { sources: sources.map((s) => ({ name: s.name, image: s.thumbnail.toDataURL() })) },
-      (i) => {
-        finish(allowFrame(request.frame) && Number.isInteger(i) ? sources[i] : null);
-        panel.window.close();
+      { sources: true },
+      (key) => {
+        const modal = panel.window;
+        const source = choices.lookup(key);
+        if (!source) return false;
+        finish(source);
+        if (!modal.isDestroyed()) modal.close();
+        return true;
       },
       () => finish(),
+      (previews) => choices.list(previews, panel.window.getMediaSourceId()),
     );
     if (!opened) finish();
   } catch {
@@ -496,7 +509,7 @@ async function init() {
               dialog.showMessageBox(win, {
                 message: 'Annecy Talk 3.0 · Windows ' + process.arch,
                 detail:
-                  '빌드 10\n' +
+                  '빌드 11\n' +
                   (target || '이 PC의 로컬 팀') +
                   '\n\n창을 닫아도 알림 영역에서 실행됩니다. 완전히 종료하려면 Ctrl+Q를 누르세요.',
               }),

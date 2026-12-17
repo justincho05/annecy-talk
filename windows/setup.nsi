@@ -13,10 +13,10 @@ RequestExecutionLevel user
 InstallDir "${APPPATH}"
 SetCompressor zlib
 ManifestDPIAware true
-VIProductVersion "3.0.0.10"
+VIProductVersion "3.0.0.11"
 VIAddVersionKey "ProductName" "Annecy Talk"
 VIAddVersionKey "FileDescription" "Annecy Talk for Windows ${ARCH}"
-VIAddVersionKey "FileVersion" "3.0.0.10"
+VIAddVersionKey "FileVersion" "3.0.0.11"
 VIAddVersionKey "LegalCopyright" "Annecy Talk"
 !define MUI_WELCOMEPAGE_TITLE "Annecy Talk 3.0"
 !define MUI_WELCOMEPAGE_TEXT "현재 Windows 사용자 계정에 설치합니다.$\r$\n$\r$\n업데이트할 때는 먼저 작업 표시줄의 Annecy Talk 아이콘을 오른쪽 클릭하고 완전히 종료해 주세요.$\r$\n$\r$\n기존 대화와 파일은 별도의 사용자 폴더에 보관됩니다."
@@ -69,7 +69,7 @@ Section
   CreateShortCut "$SMPROGRAMS\Annecy Talk.lnk" "$INSTDIR\Annecy Talk.exe"
   CreateShortCut "$DESKTOP\Annecy Talk.lnk" "$INSTDIR\Annecy Talk.exe"
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayName" "Annecy Talk"
-  WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "3.0.0.10"
+  WriteRegStr HKCU "${REMOVEKEY}" "DisplayVersion" "3.0.0.11"
   WriteRegStr HKCU "${REMOVEKEY}" "DisplayIcon" "$INSTDIR\Annecy Talk.exe"
   WriteRegStr HKCU "${REMOVEKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKCU "${REMOVEKEY}" "NoModify" 1

@@ -11,10 +11,20 @@ body {
     sans-serif;
 }
 header,
+.tools,
 footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+.tools {
+  gap: 12px;
+  color: #526070;
+  margin-bottom: 12px;
+}
+#refresh {
+  flex-shrink: 0;
+  padding: 6px 12px;
 }
 header {
   padding: 15px 26px;

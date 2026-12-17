@@ -78,8 +78,8 @@ if (!process.argv.includes('--refresh')) {
   const icons = PE.Data.IconFile.from(ico).icons.map((i) => i.data);
   PE.Resource.IconGroupEntry.replaceIconsForResource(res.entries, group.id, group.lang, icons);
   const version = PE.Resource.VersionInfo.fromEntries(res.entries)[0];
-  version.setFileVersion(3, 0, 0, 10, 1033);
-  version.setProductVersion(3, 0, 0, 10, 1033);
+  version.setFileVersion(3, 0, 0, 11, 1033);
+  version.setProductVersion(3, 0, 0, 11, 1033);
   version.setStringValues(
     { lang: 1033, codepage: 1200 },
     {

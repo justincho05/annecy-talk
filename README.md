@@ -1,6 +1,6 @@
 # Annecy Talk 3.0
 
-[Windows 설치 파일 다운로드](https://github.com/justincho05/annecy-talk/releases/tag/v3.0.0-windows.10) · [설치와 기존 Mac 팀 연결 방법](windows/README.md)
+[Windows 빌드 11 설치 파일 다운로드](https://github.com/justincho05/annecy-talk/releases/tag/v3.0.0-windows.11) · [설치와 기존 Mac 팀 연결 방법](windows/README.md)
 
 Intel·AMD PC는 **x64**, Snapdragon PC와 Apple Silicon Mac의 Windows 11 가상 머신은 **ARM64**를 선택하세요.
 
