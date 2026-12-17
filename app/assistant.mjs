@@ -173,8 +173,8 @@ export async function aiRequest(s, b, t, eligible, check, str) {
     check(
       aiStatus().chat &&
         b.provider === aiStatus().chat &&
-        t.preferences[s.user].auto &&
-        t.preferences[s.user].provider === b.provider,
+        ((t.preferences[s.user].auto && t.preferences[s.user].provider === b.provider) ||
+          (localChat && t.rooms.find((r) => r.id === b.room)?.translate)),
       '번역 연결을 확인하세요.',
       400,
     );
@@ -196,8 +196,8 @@ export async function aiRequest(s, b, t, eligible, check, str) {
     verify(selected);
     check(
       t.preferences[s.user].language === language &&
-        t.preferences[s.user].auto &&
-        t.preferences[s.user].provider === b.provider,
+        ((t.preferences[s.user].auto && t.preferences[s.user].provider === b.provider) ||
+          (localChat && t.rooms.find((r) => r.id === b.room)?.translate)),
       '대화나 언어 설정이 바뀌었습니다. 다시 시도해 주세요.',
       409,
     );

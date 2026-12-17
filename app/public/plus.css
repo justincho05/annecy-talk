@@ -1,0 +1,170 @@
+.dialog.extension.large {
+  width: min(810px, 95vw);
+}
+.extension .inner {
+  overflow-wrap: anywhere;
+}
+.extension h3 {
+  margin: 16px 0 7px;
+  font-size: 15px;
+}
+.extension p,
+.xhint,
+.answer {
+  white-space: pre-wrap;
+}
+.xhint {
+  font-size: 13px;
+  color: #566582;
+  background: var(--side);
+  padding: 10px 14px;
+  border-radius: 9px;
+  margin: 7px 0;
+}
+.xrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  align-items: center;
+  padding: 7px 0;
+  min-width: 0;
+}
+.xrow > label {
+  flex: 1;
+  min-width: min(185px, 100%);
+  margin: 0;
+}
+.xrow > label.check {
+  flex: none;
+}
+.xrow .filetile {
+  max-width: 100%;
+}
+.xlist {
+  display: flex;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  max-height: 200px;
+  overflow: auto;
+  padding: 10px;
+  background: var(--side);
+  border-radius: 8px;
+}
+.xlist .check {
+  margin: 0;
+}
+.stats,
+.kanban {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(145px, 1fr));
+  gap: 10px;
+  padding: 10px 0;
+  overflow: auto;
+}
+.stats > div,
+.kanban section {
+  padding: 12px;
+  background: var(--side);
+  border-radius: 10px;
+  min-height: 90px;
+}
+.stats b {
+  display: block;
+  font-size: 20px;
+  color: var(--blue);
+}
+.ktask,
+.xbar {
+  display: block;
+  text-align: left;
+  padding: 10px;
+  background: white;
+  border-radius: 8px;
+  width: 100%;
+  border: 1px solid var(--line);
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.ktask {
+  cursor: grab;
+}
+.ktask:hover,
+.xbar:hover {
+  border-color: var(--blue);
+}
+.ktask small {
+  display: block;
+  color: #606e85;
+  margin-top: 6px;
+}
+.xbar > div {
+  margin-top: 8px;
+  background: var(--side);
+}
+.xbar i {
+  display: block;
+  height: 11px;
+  min-width: 4px;
+  border-radius: 5px;
+}
+.docview canvas {
+  display: block;
+  max-width: 100%;
+  margin-top: 12px;
+  border: 1px solid var(--line);
+}
+.docview pre {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+#watermark {
+  position: fixed;
+  inset: -50%;
+  transform: rotate(-28deg);
+  color: rgba(100, 119, 165, 0.14);
+  font-size: 18px;
+  line-height: 110px;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+  user-select: none;
+}
+#presenting {
+  position: fixed;
+  top: 10px;
+  right: 14px;
+  z-index: 10000;
+  color: white;
+  background: #c02a41;
+}
+html.night {
+  background: #181923;
+}
+.night body {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+.night :is(img, canvas, video, .avatar) {
+  filter: invert(1) hue-rotate(180deg);
+}
+.night .avatar img {
+  filter: none;
+}
+#secondText {
+  resize: vertical;
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .dialog.extension.large {
+    width: 100%;
+  }
+  .extension .inner {
+    padding: 12px;
+  }
+  .kanban {
+    grid-template-columns: repeat(4, 185px);
+  }
+}

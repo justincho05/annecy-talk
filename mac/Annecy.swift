@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import WebKit
 import UserNotifications
 import CoreImage
@@ -9,12 +10,30 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     private var server: Process?
     private var readyPipe: Pipe?
     private var origin: URL?
+    private let share = WindowShare()
     private var capture: Process?
     private var downloads = Set<WKDownload>()
     private var quitting = false
     private lazy var notifications = TalkNotifications()
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        if CommandLine.arguments.contains("--check-login-item") {
+            let before = SMAppService.mainApp.status
+            print("before", LoginItem.label)
+            if before == .notRegistered || before == .notFound {
+                do {
+                    let service=SMAppService.mainApp
+                    try service.register()
+                    print("registered",LoginItem.label, service.status.rawValue)
+                    try service.unregister()
+                } catch { print("login item",error as NSError) }
+            }
+            let after = SMAppService.mainApp.status
+            let disabled: [SMAppService.Status] = [.notRegistered, .notFound]
+            print("restored",LoginItem.label, after == before || (disabled.contains(before) && after == .notRegistered))
+            NSApp.terminate(nil)
+            return
+        }
         if CommandLine.arguments.contains("--check-notification") {
             DispatchQueue.main.asyncAfter(deadline: .now()+40.0) {
                 NSLog("notice verification timed out")
@@ -41,6 +60,8 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "testNotice")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "capture")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "phoneQR")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "startup")
+        config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "windowShare")
         config.websiteDataStore = .default()
         view = WKWebView(frame: rect, configuration: config)
         view.navigationDelegate = self
@@ -82,7 +103,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard let base = Bundle.main.resourceURL else { return }
         let process = Process()
         process.executableURL = base.appendingPathComponent("node")
-        process.arguments = ["--disable-warning=ExperimentalWarning", base.appendingPathComponent("v21/app/server.mjs").path]
+        process.arguments = ["--disable-warning=ExperimentalWarning", base.appendingPathComponent("v30/app/server.mjs").path]
         process.currentDirectoryURL = base
         var env = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin", "ANNECY_PARENT": String(ProcessInfo.processInfo.processIdentifier)]
         if let tmp = ProcessInfo.processInfo.environment["TMPDIR"] { env["TMPDIR"] = tmp }
@@ -124,12 +145,15 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
     }
     func applicationWillTerminate(_ note: Notification) {
         quitting = true
+        share.end()
         if capture?.isRunning == true { capture?.terminate() }
         if server?.isRunning == true { server?.terminate();server?.waitUntilExit() }
     }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy)->Void) {
         guard let url = action.request.url else { decisionHandler(.cancel);return }
-        if url.scheme == "http" && url.host == "127.0.0.1" && url.port == origin?.port && action.targetFrame != nil {
+        if action.shouldPerformDownload && url.scheme == "blob" && action.sourceFrame.securityOrigin.host == "127.0.0.1" && action.sourceFrame.securityOrigin.port == origin?.port {
+            decisionHandler(.download)
+        } else if url.scheme == "http" && url.host == "127.0.0.1" && url.port == origin?.port && action.targetFrame != nil {
             decisionHandler(action.shouldPerformDownload ? .download : .allow)
         } else {
             if action.navigationType == .linkActivated && ["https","http"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
@@ -191,6 +215,27 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
             notifications.check(audible) { status, played in
                 replyHandler(["status": status, "played": played], nil)
             }
+            return
+        }
+        if message.name == "windowShare" {
+            guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
+                  message.frameInfo.securityOrigin.port == origin?.port, let op = message.body as? String else {
+                replyHandler(nil, "Unavailable"); return
+            }
+            share.handle(op,window:window,reply:replyHandler)
+            return
+        }
+        if message.name == "startup" {
+            guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == "127.0.0.1",
+                  message.frameInfo.securityOrigin.port == origin?.port else { replyHandler(nil, "Unavailable"); return }
+            if (message.body as? String) == "status" {replyHandler(LoginItem.label,nil);return}
+            guard NSApp.isActive, window.isKeyWindow, let enabled = message.body as? Bool else {
+                replyHandler(nil,"Unavailable");return
+            }
+            do {
+                try LoginItem.set(enabled)
+                replyHandler(LoginItem.label,nil)
+            } catch {replyHandler(nil,error.localizedDescription)}
             return
         }
         if message.name == "phoneQR" {

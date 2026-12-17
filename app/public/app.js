@@ -22,10 +22,12 @@ const message = (id) => by(state.messages, id);
 const topic = (r) => ['chat', 'board'].includes(r?.kind);
 const title = (r) =>
   r?.kind === 'dm'
-    ? r.users
+    ? r.name ||
+      r.users
         .filter((id) => id !== state.me)
         .map((id) => named(id).name)
-        .join(', ') || '채팅'
+        .join(', ') ||
+      '채팅'
     : r?.name || '';
 const ball = (r) =>
   r.private && topic(r)
@@ -56,6 +58,7 @@ const linksOf = (m) =>
     .filter(Boolean)
     .map((x) => x.href);
 const labels = {
+  split: '두 방 동시 보기',
   chat: '대화',
   people: '멤버',
   files: '파일',
@@ -270,23 +273,23 @@ function roomLine(r) {
       : r.kind === 'self'
         ? avatar(state.me, 26)
         : icon(ball(r), 17);
-  return `<button class="room ${r.id === current ? 'selected' : ''} ${n ? 'bold' : ''} ${topic(r) ? '' : 'person'}" ${action('room', r.id)} title="${h(title(r))}">
-  ${face}<span class="cut">${h(title(r))}</span>${drafts[r.id] && r.id !== current ? '<small>초안</small>' : ''}${muted ? icon('BellOff', 14) : ''}${n ? `<b class="count ${muted ? 'quiet' : ''}">${n}</b>` : ''}</button>`;
+  return `<button draggable="${topic(r)}" class="room ${r.id === current ? 'selected' : ''} ${n ? 'bold' : ''} ${topic(r) ? '' : 'person'}" ${action('room', r.id)} title="${h(title(r))}">
+  ${face}<span class="cut">${h(title(r))}</span>${state.prefs.unreadRooms?.includes(r.id) ? '<small class="blue">●</small>' : ''}${drafts[r.id] && r.id !== current ? '<small>초안</small>' : ''}${muted ? icon('BellOff', 14) : ''}${n ? `<b class="count ${muted ? 'quiet' : ''}">${n}</b>` : ''}</button>`;
 }
 function group(id, name, rooms, add = '', folder = false) {
   const closed = folded.has(id);
-  return `<div class="group ${folder ? 'folder' : ''}"><div class="group-title"><button class="flex" ${action('fold', id)}>${icon(closed ? 'ChevronRight' : 'ChevronDown', 14)}${folder ? icon('Folder', 15) : ''}${h(name)} <small>${rooms.length}</small></button>${add ? btn(add, 'Plus', id === 'topics' ? '토픽 추가' : '채팅 시작', '', '', 16) : ''}</div>
+  return `<div ${folder || id === 'topics' ? `data-folder="${folder ? h(name) : ''}"` : ''} class="group ${folder ? 'folder' : ''}"><div class="group-title"><button class="flex" ${action('fold', id)}>${icon(closed ? 'ChevronRight' : 'ChevronDown', 14)}${folder ? icon('Folder', 15) : ''}${h(name)} <small>${rooms.length}</small></button>${add ? btn(add, 'Plus', id === 'topics' ? '토픽 추가' : '채팅 시작', '', '', 16) : ''}</div>
     ${closed ? '' : rooms.map(roomLine).join('')}</div>`;
 }
 function sidebar() {
-  const rest = state.rooms.filter((r) => !starred(r.id)),
+  const rest = Plus.ordered(state.rooms.filter((r) => Plus.favorites(r) && !starred(r.id))),
     topics = rest.filter(topic),
     chats = rest
       .filter((r) => !topic(r))
       .sort((a, b) => (a.kind === 'self' ? -1 : b.kind === 'self' ? 1 : lastTime(b.id) - lastTime(a.id)));
   const folderOf = (r) => state.prefs.folders[r.id];
   const folders = [...new Set(topics.map(folderOf).filter(Boolean))];
-  const stars = state.rooms.filter((r) => starred(r.id));
+  const stars = Plus.ordered(state.rooms.filter((r) => Plus.favorites(r) && starred(r.id)));
   return `<header class="team"><button ${action('team')}><span class="cut">${state.demo ? 'Annecy Talk' : h(state.name)}</span>${icon('ChevronDown', 17)}</button>${btn('panel', 'Bell', '알림', 'alerts', state.rooms.some((r) => unread(r)) ? 'red-dot' : '', 20)}</header>
   <button class="quick" ${action('quick')}>${icon('Search', 16)} 대화방 검색 <kbd>⌘ J</kbd></button>
   ${inboxSummary()}<div id="rooms">
@@ -342,6 +345,9 @@ function heading(r) {
     ${btn('roomMore', 'Ellipsis', '대화방 더보기', '', '', 21)}</header>`;
 }
 function notice(r) {
+  return Plus.banner(r) + oldNotice(r);
+}
+function oldNotice(r) {
   const pin = r.pins.map(message).find((m) => m && !hiddenPins.has(m.id));
   if (!pin || hiddenPins.has(pin.id)) return '';
   return `<div class="pinned"><button class="flex" ${action('jump', pin.id)}>${icon('Pin', 16)}<b>공지</b><span class="cut">${h(pin.title || pin.text || pin.files[0]?.name)}</span></button>${r.pins.length > 1 ? cta('pins', '+' + (r.pins.length - 1), '', 'subtle') : ''}${btn('hidePin', 'X', '공지 접기', pin.id, '', 16)}</div>`;
@@ -357,7 +363,7 @@ function tile(f) {
   const pdf = /\.pdf$/i.test(f.name);
   return `<a class="filetile" href="/file/${f.id}?download=1" download="${h(f.name)}">
   <span class="filethumb ${pdf ? 'pdf' : ''}">${icon('FileText', 25)}${pdf ? '<b>PDF</b>' : ''}</span>
-  <span class="fileinfo"><strong class="cut">${h(f.name)}</strong><small>${sizeText(f.size)}</small></span>${icon('Download', 18)}</a>`;
+  <span class="fileinfo"><strong class="cut">${h(f.name)}</strong><small>${sizeText(f.size)}</small></span>${icon('Download', 18)}</a>${/\.(docx|pptx|xlsx|pdf|csv|txt|md)$/i.test(f.name) ? cta('preview', '문서 미리보기', f.id, 'subtle') : ''}`;
 }
 function gallery(files) {
   const imgs = files.filter((f) => f.type.startsWith('image/'));
@@ -378,7 +384,8 @@ function gallery(files) {
 }
 function extras(m) {
   let html = '';
-  if (m.task)
+  if (m.task?.users) html += Plus.taskRow(m);
+  else if (m.task)
     html += `<button class="taskrow ${m.task.done ? 'complete' : ''}" ${action('done', m.id)}>${icon(m.task.done ? 'CircleCheck' : 'Circle')}${h(named(m.task.assignee).name)} · ${m.task.done ? '완료' : '진행 중'} ${m.task.due ? '· ' + shortDate(m.task.due) + '까지' : ''}</button>`;
   if (m.approval) {
     const a = m.approval;
@@ -431,7 +438,7 @@ function item(m, inside = false) {
     <div class="msgbody"><div class="meta"><button ${action('user', m.author)}>${h(author.name)}</button>${mine ? '<span class="mepill">나</span>' : ''}<time>${timeOf(m.time)}</time>${m.edited ? '<small>수정됨</small>' : ''}${marked(m.id) ? icon('Bookmark', 14, 'saved') : ''}${mine && receipts.length ? `<small title="아직 읽지 않은 멤버">${receipts.length}</small>` : ''}</div>
     ${badges.length ? `<span class="badge">${badges.join(' · ')}</span>` : ''}
     ${m.title ? `<h3>${h(m.title)}</h3>` : ''}${m.text ? `<div class="msgtext">${rich(m.text)}</div>` : ''}
-    ${translated(m)}${gallery(m.files)}${extras(m)}${inline === m.id && !inside ? inlineForm(m) : ''}
+    ${m.source ? cta('origin', '↳ ' + m.excerpt, m.source, 'subtle refPost') : ''}${Plus.linkCard(m)}${translated(m)}${gallery(m.files)}${extras(m)}${inline === m.id && !inside ? inlineForm(m) : ''}
     ${reactions.length || (children.length && !inside) ? `<div class="social">${reactions.map(([emoji, users]) => `<button class="reaction ${users.includes(state.me) ? 'picked' : ''}" title="${h(users.map((id) => named(id).name).join(', '))}" ${action('react', m.id)} data-emoji="${h(emoji)}">${h(emoji)} <span>${users.length}</span></button>`).join('')}${reactions.length ? btn('emojiFor', 'SmilePlus', '반응 추가', m.id, 'reactadd', 15) : ''}${children.length && !inside ? threadLine(m, children) : ''}</div>` : ''}
     ${!inside && isBoard(r) && !children.length ? line('thread', 'MessageCircle', '댓글 쓰기', m.id, 'board-reply') : ''}</div>
     <div class="tools">${btn('emojiFor', 'SmilePlus', '반응 달기', m.id)}${!inside ? btn('inline', 'CornerDownLeft', '인용 답장', m.id, '', 15) : ''}${!inside ? btn('thread', 'MessageCircle', '댓글', m.id) : ''}${btn('mark', 'Bookmark', marked(m.id) ? '북마크 삭제' : '북마크', m.id, marked(m.id) ? 'blue' : '')}${btn('msgMore', 'Ellipsis', '메시지 더보기', m.id)}</div></article>`;
@@ -472,7 +479,7 @@ function composer(r) {
   return `<div class="composearea"><div id="typing" hidden></div>${backlog()}<div id="compose">
     <div id="pending">${pending()}</div>
     <textarea id="text" rows="1" maxlength="16000" placeholder="${uiLocale === 'ko' ? h(title(r)) + '에 메시지 보내기' : h(tr('메시지 보내기'))}" aria-label="메시지 입력">${h(drafts[current] || '')}</textarea>
-    <div id="format" hidden>${btn('format', 'Bold', '굵게', '**')}${btn('format', 'Italic', '기울임', '_')}${btn('format', 'Strikethrough', '취소선', '~~')}${btn('format', 'Code', '코드', '&#96;')}</div>
+    <div id="format" hidden>${btn('format', 'Underline', '밑줄', '++') + btn('formatLink', 'Link', '링크') + btn('blockCode', 'CodeXml', '코드 블록')}${btn('format', 'FileText', '인용', '> ')}${btn('format', 'List', '목록', '- ')}${btn('format', 'Bold', '굵게', '**')}${btn('format', 'Italic', '기울임', '_')}${btn('format', 'Strikethrough', '취소선', '~~')}${btn('format', 'Code', '코드', '&#96;')}</div>
     <div class="toolbar">${btn('composeMore', 'Plus', '추가 기능', '', 'plus', 19)}
     ${btn('attach', 'Paperclip', '파일 첨부', '', '', 19)}${btn('emoji', 'Smile', '이모지', '', '', 19)}${btn('mention', 'AtSign', '멤버 언급', '', '', 19)}${btn('formatting', 'Type', '텍스트 서식', '', '', 19)}
     <i class="divider"></i>${btn('newTask', 'SquareCheckBig', '할 일 등록', '', '', 18)}${btn('schedule', 'CalendarClock', '예약 전송', '', '', 19)}
@@ -519,7 +526,10 @@ function panelHTML() {
   const extra = actions[panel];
   let body = '',
     footer = '';
-  if (panel === 'info') {
+  if (panel === 'split') {
+    body = Plus.split();
+    footer = Plus.splitBox();
+  } else if (panel === 'info') {
     body = `<div class="info"><h3>${h(title(r))}</h3><p>${h(r.description || '')}</p><small>${r.private ? '비공개' : '공개'} · ${r.kind === 'board' ? '보드 보기' : '채팅 보기'}</small></div>
       ${roomMenu(r)}<hr><h4>참여 멤버 ${r.users.length}${uiLocale === 'ko' ? '명' : ''}</h4>${r.users.map((id) => memberRow(named(id))).join('')}`;
   } else if (panel === 'thread') {
@@ -532,7 +542,7 @@ function panelHTML() {
       replies.map((m) => item(m, true)).join('');
     footer = parent.deleted
       ? ''
-      : `<div class="replybox"><textarea id="reply" data-parent="${h(thread)}" maxlength="16000" placeholder="댓글을 입력하세요" rows="2">${h(replyDraft)}</textarea>${btn('sendReply', 'SendHorizontal', '댓글 보내기', '', 'send')}</div>`;
+      : `<div class="replybox">${btn('replyFile', 'Paperclip', '댓글 파일 첨부', thread)}<textarea id="reply" data-parent="${h(thread)}" maxlength="16000" placeholder="댓글을 입력하세요" rows="2">${h(replyDraft)}</textarea>${btn('sendReply', 'SendHorizontal', '댓글 보내기', '', 'send')}</div>`;
   } else if (panel === 'calendar') body = calendarHTML();
   else if (panel === 'stars')
     body =
@@ -719,7 +729,7 @@ function calendarHTML() {
     month = base.getMonth();
   const start = new Date(year, month, 1).getDay();
   const items = [
-    ...state.events,
+    ...Plus.occurrences(+new Date(year, month, 1), +new Date(year, month + 1, 1) - 1),
     ...state.messages.filter((m) => m.task?.due).map((m) => ({ ...m, title: m.text, time: m.task.due })),
   ].sort((a, b) => a.time - b.time);
   let grid = '';
@@ -734,11 +744,12 @@ function calendarHTML() {
   return `<div class="month">${btn('month', 'ChevronLeft', '이전 달', '-1')}<b>${year}년 ${month + 1}월</b>${btn('month', 'ChevronRight', '다음 달', '1')}</div>
     <div class="calendar">${[...'일월화수목금토'].map((d) => `<small>${d}</small>`).join('')}${grid}</div>
     <div class="calhead"><b>${dayOf(base)}</b>${cta('newEvent', '일정 추가', '', 'subtle')}</div>
-    ${events.map((e) => `<div class="result"> <small>${h(title(room(e.room)))} · ${e.task ? '할 일' : timeOf(e.time)}</small><h3>${h(e.title)}</h3>${e.task ? extras(e) : `<p>${h(e.note)}</p>${e.author === state.me ? cta('removeEvent', '일정 삭제', e.id, 'subtle') : ''}`}</div>`).join('') || blank('Calendar', '일정이 없습니다.')}`;
+    ${events.map((e) => `<div class="result" draggable="${!!(!e.task && e.author === state.me && !e.repeat)}" data-event="${e.id}"> <small>${h(Plus.calendarName(e))} · ${e.task ? '할 일' : timeOf(e.time)}</small><h3>${h(e.title)}</h3>${e.task ? extras(e) : `<p>${h(e.note)}</p>${cta('meeting', '일정 상세', e.id, 'subtle')}${e.author === state.me ? cta('removeEvent', '일정 삭제', e.id, 'subtle') : ''}`}</div>`).join('') || blank('Calendar', '일정이 없습니다.')}`;
 }
 function roomMenu(r) {
   return (
     roomActions(r) +
+    Plus.roomMenu(r) +
     line('newPin', 'Pin', '공지 등록') +
     (r.pins.length ? line('pins', 'Pin', '고정 목록') : '') +
     (r.pin ? line('jump', 'Megaphone', '현재 공지 보기', r.pin) : '') +
@@ -801,6 +812,7 @@ function roomDialog(edit = false) {
         ['chat', '챗 보기'],
         ['board', '보드 보기'],
       ])}</div>` +
+      checkBox('optIn', '공개 토픽은 직접 참여한 직원만 입장') +
       field('폴더 (선택)', 'folder', '', '새 폴더 이름 또는 기존 폴더', false, 30) +
       (folders.length ? `<small>기존 폴더 · ${h(folders.join(', '))}</small>` : '');
   if (!edit || r.private)
@@ -888,7 +900,7 @@ function showInvite() {
     '멤버 초대',
     `<h3>${h(state.name)}</h3>${state.hosted ? '<p>초대 링크는 24시간 동안 한 번 사용할 수 있습니다.</p>' : `<p>같은 네트워크에서 이 Mac이 켜져 있는 동안 참여할 수 있습니다. 초대 링크는 24시간 동안 한 번 사용할 수 있습니다.</p><p>링크를 만들면 이 Mac의 로컬 네트워크 연결이 열립니다. 전송 구간이 암호화되지 않으므로 신뢰하는 네트워크에서만 사용하세요.</p>`}
    ${state.hosted ? '' : cta('phonePair', '내 휴대폰 연결')}
-   ${state.hosted ? '' : state.address ? `<p>이미 참여한 멤버의 재접속 주소<br><strong>${h(state.address)}</strong></p>` : cta('openNetwork', '기존 멤버의 재접속 허용', '', '')}<div id="inviteLink">${cta('makeInvite', '초대 링크 만들기', '', '')}</div>${state.sharing ? line('stop', 'WifiOff', '모든 팀의 네트워크 연결 끄기', '', 'danger') : ''}`,
+   ${state.hosted ? '' : state.address ? `<p>이미 참여한 멤버의 재접속 주소<br><strong>${h(state.address)}</strong></p>` : cta('openNetwork', '기존 멤버의 재접속 허용', '', '')}${line('teamInvite', 'Users', '역할 지정 및 메일 초대')}<div id="inviteLink">${cta('makeInvite', '초대 링크 만들기', '', '')}</div>${state.sharing ? line('stop', 'WifiOff', '모든 팀의 네트워크 연결 끄기', '', 'danger') : ''}`,
   );
 }
 let pairingTimer;
@@ -947,7 +959,7 @@ function showPerson(id) {
   const u = named(id);
   modal(
     '프로필',
-    `<div class="profile">${avatar(id, 72, true)}<h2>${h(u.name)}</h2>${profileExtras(u)}<p>${h([u.department, u.role].filter(Boolean).join(' · '))}</p>${u.status ? `<p>${h(u.status)}</p>` : ''}${u.sample ? '<p>예시 멤버로, 메시지에 답장하지 않습니다.</p>' : ''}${id === state.me ? cta('profile', '내 프로필 수정') : u.blocked ? '' : cta('dm', '채팅하기', id)}${state.admin && !u.sample && id !== state.me ? cta('block', u.blocked ? '차단 해제' : '팀 접근 차단', id, u.blocked ? '' : 'danger') : ''}</div>`,
+    `<div class="profile">${avatar(id, 72, true)}<h2>${h(u.name)}</h2>${profileExtras(u)}${id === state.me ? '' : cta('favoritePerson', state.prefs.contacts?.includes(id) ? '즐겨찾기 해제' : '즐겨찾기', id, 'subtle')}${Plus.away(u) ? h(u.away.note) : ''}<p>${h([u.department, u.role].filter(Boolean).join(' · '))}</p>${u.status ? `<p>${h(u.status)}</p>` : ''}${u.sample ? '<p>예시 멤버로, 메시지에 답장하지 않습니다.</p>' : ''}${id === state.me ? cta('profile', '내 프로필 수정') : u.blocked ? '' : cta('dm', '채팅하기', id)}${state.admin && !u.sample && id !== state.me ? cta('block', u.blocked ? '차단 해제' : '팀 접근 차단', id, u.blocked ? '' : 'danger') : ''}</div>`,
   );
 }
 function closeModal() {
@@ -1008,6 +1020,10 @@ function jump(id) {
 }
 
 function report(err) {
+  if (err.status === 423) {
+    Plus.gate().catch((e) => toast(e.message));
+    return;
+  }
   if (err.status === 401 && state) {
     location.reload();
     return;
@@ -1047,6 +1063,7 @@ async function refresh() {
   dataCursor = next.cursor;
   lastCursorTime = Math.max(lastCursorTime, ...next.messages.slice(-20).map((m) => m.time));
   state = next;
+  Plus.apply();
   setLanguage(state.prefs.language);
   if (thread && state.threads.some((id) => message(id)?.parent === thread)) touchThread(thread);
   if (state.phonePair && state.phonePair.id === $('.phonePair')?.dataset.pair && room(state.phonePair.room)) {
@@ -1078,6 +1095,7 @@ async function refresh() {
   officeRefresh();
 }
 async function start() {
+  if (location.hash.startsWith('#display=')) return ScreenShare.helper();
   if (location.hash.startsWith('#phone=')) {
     $('#root').innerHTML = `<form class="splash phoneStart" data-kind="phone">
       <img src="/media/logo.png" width="64" alt=""><b>Annecy Talk</b>
@@ -1096,6 +1114,10 @@ async function start() {
     stream = new EventSource('/live');
     stream.addEventListener('presence', onPresence);
     startTools();
+    if (location.hash === '#cloud') {
+      history.replaceState(null, '', '/');
+      Plus.act({ dataset: { do: 'cloud' } }).catch(report);
+    }
     stream.onmessage = () => {
       if (composing) {
         queuedUpdate = true;
@@ -1112,6 +1134,7 @@ async function start() {
     };
     stream.onopen = () => document.body.classList.remove('offline');
   } catch (e) {
+    if (e.status === 423) return Plus.gate();
     if (e.status === 401) {
       signIn();
       return;
@@ -1154,12 +1177,10 @@ async function send(reply = false) {
   }
 }
 async function uploadFiles(files, bulk = false) {
-  if (bulk && files.reduce((s, f) => s + f.size, 0) > 100 * 1024 * 1024)
-    throw new Error('첨부 합계는 100MB까지입니다.');
   if (files.length > (bulk ? 100 : 10)) throw new Error('첨부 수를 확인해 주세요.');
   const results = [];
   for (const f of files) {
-    if (f.size > 30 * 1024 * 1024) throw new Error('파일당 최대 30MB까지 첨부할 수 있습니다.');
+    if (f.size > 1024 ** 3) throw new Error('파일당 최대 1GB까지 첨부할 수 있습니다.');
     const resp = await fetch('/file', {
       method: 'POST',
       headers: {
@@ -1228,6 +1249,12 @@ async function act(el) {
     id = el.dataset.id;
   const r = state && currentRoom();
   closePop();
+  if (
+    el.closest('.extension') &&
+    ['room', 'mentions', 'threads', 'personalList', 'summary', 'origin', 'screen'].includes(a)
+  )
+    closeModal();
+  if (await Plus.act(el)) return;
   if ((await suiteAction(a, id, el)) || (await officeAction(a, id, el)) || (await toolsAction(a, id, el)))
     return;
   switch (a) {
@@ -1244,6 +1271,7 @@ async function act(el) {
       pop(
         el,
         `<div class="teamname">${h(state.name)} ${state.demo ? '<small>예시 팀</small>' : ''}</div>` +
+          line('teamLogin', 'Users', '팀 계정 전환') +
           state.teams
             .map((t) => line('switch', t.id === state.team ? 'Check' : 'Users', t.name, t.id))
             .join('') +
@@ -1256,6 +1284,7 @@ async function act(el) {
           '<hr>' +
           line('profile', 'UserRound', '내 프로필') +
           line('account', 'UserRound', '직원 계정') +
+          Plus.settings() +
           (state.login ? line('logout', 'LogOut', '로그아웃') : '') +
           line('settings', 'Settings', '환경설정'),
       );
@@ -1366,8 +1395,9 @@ async function act(el) {
           (state.owner ? line('invite', 'Wifi', '팀 초대 및 네트워크 설정') : '') +
           line('language', 'AtSign', '언어 및 번역') +
           line('account', 'UserRound', '직원 계정') +
+          Plus.settings() +
           (state.owner ? line('backup', 'FolderOpen', '지금 백업') : '') +
-          '<small>Annecy Talk 2.1</small>',
+          '<small>Annecy Talk 3.0</small>',
         '저장',
         'settings',
       );
@@ -1434,7 +1464,15 @@ async function act(el) {
         else toast('채팅할 팀원이 없습니다.');
         return;
       }
-      modal('새 채팅', picker() + '<p>최대 9명의 상대를 선택할 수 있습니다.</p>', '채팅 시작', 'newDM');
+      modal(
+        '새 채팅',
+        field('그룹 이름 (선택)', 'name', '', '', false) +
+          checkBox('separate', '동일 멤버로 새 그룹 만들기') +
+          picker() +
+          '<p>최대 9명의 상대를 선택할 수 있습니다.</p>',
+        '채팅 시작',
+        'newDM',
+      );
       return;
     case 'user':
       showPerson(id);
@@ -1516,6 +1554,9 @@ async function act(el) {
       pop(
         el,
         line('insert', 'AtSign', '@all', '@all ') +
+          [...new Set(r.users.map((k) => named(k).department).filter(Boolean))]
+            .map((n) => line('insert', 'Users', '@부서:' + n, '@부서:' + n + ' '))
+            .join('') +
           r.users.map((x) => line('insert', 'AtSign', named(x).name, '@' + named(x).name + ' ')).join(''),
       );
       return;
@@ -1523,13 +1564,19 @@ async function act(el) {
       $('#format').hidden = !$('#format').hidden;
       $('#text').focus();
       return;
+    case 'blockCode':
+      insert(String.fromCharCode(96).repeat(3), true);
+      return;
     case 'format':
-      insert(id === '&#96;' ? String.fromCharCode(96) : id, true);
+      insert(id === '&#96;' ? String.fromCharCode(96) : id, !id.endsWith(' '));
       return;
     case 'composeMore':
       pop(
         el,
-        line('newTask', 'SquareCheckBig', '할 일') +
+        line('screen', 'PanelRight', '화면 공유') +
+          line('polish', 'Sparkles', '글 다듬기') +
+          line('assignTask', 'Users', '여러 담당자 지정') +
+          line('newTask', 'SquareCheckBig', '할 일') +
           line('newPoll', 'ChartColumn', '투표') +
           line('newEvent', 'CalendarPlus', '일정') +
           line('newAlbum', 'Images', '앨범') +
@@ -1594,6 +1641,7 @@ async function act(el) {
     }
     case 'detach':
       attachments[current] = attachments[current].filter((f) => f.id !== id);
+      storeDrafts();
       $('#pending').innerHTML = pending();
       return;
     case 'send':
@@ -1607,7 +1655,9 @@ async function act(el) {
       $('#reply')?.focus();
       return;
     case 'image': {
-      const f = [...state.messages, ...state.notes].flatMap((x) => x.files).find((x) => x.id === id);
+      const f = [...state.messages, ...state.notes, ...state.albums, ...state.drives]
+        .flatMap((x) => x.files)
+        .find((x) => x.id === id);
       modal(
         f.name,
         `<img class="fullimg" src="/file/${id}" alt="${h(f.name)}"><a class="button" download="${h(f.name)}" href="/file/${id}?download=1">${icon('Download')}다운로드</a>`,
@@ -1621,7 +1671,9 @@ async function act(el) {
       const m = message(id);
       pop(
         el,
-        line('personal', 'SquareCheckBig', '내 할 일에 추가', id) +
+        Plus.receipt(m) +
+          Plus.messageMenu(m) +
+          line('personal', 'SquareCheckBig', '내 할 일에 추가', id) +
           line('hide', 'X', '나에게서만 삭제', id) +
           line('forward', 'Forward', '전달', id) +
           line('copy', 'Copy', '텍스트 복사', id) +
@@ -1708,6 +1760,7 @@ async function act(el) {
 }
 async function submit(form) {
   const kind = form.dataset.kind;
+  if (kind === 'plus') return Plus.submit(form);
   const data = new FormData(form),
     b = Object.fromEntries(data);
   const id = editing,
@@ -1783,6 +1836,7 @@ async function submit(form) {
         ...b,
         users,
         kind: kind === 'newDM' ? 'dm' : b.view,
+        auto: !b.optIn,
         private: b.access === 'private',
       });
       break;

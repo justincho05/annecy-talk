@@ -1,7 +1,8 @@
+import { isAdmin, manages } from './policy.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 const unique = () => randomBytes(16).toString('hex');
 const isTopic = (r) => r.kind === 'board' || r.kind === 'chat';
-const access = (r, t, id) => isTopic(r) && (r.owner === id || t.admin === id || r.managers?.includes(id));
+const access = (r, t, id) => isTopic(r) && manages(t, r, id);
 const drop = (list, id) => list.filter((x) => x !== id);
 export function mentions(m, t, r) {
   const text = (m.title || '') + ' ' + m.text;
@@ -12,7 +13,8 @@ export function mentions(m, t, r) {
   const tags = new Set();
   const members = t.members.filter((u) => r.users.includes(u.id) && !u.blocked);
   const byName = new Map(members.map((u) => [u.name, u.id]));
-  const choices = [...byName.keys(), 'all']
+  const departments = new Set(members.map((m) => m.department).filter(Boolean));
+  const choices = [...byName.keys(), ...[...departments].map((d) => '부서:' + d), 'all']
     .sort((a, b) => b.length - a.length)
     .map((x) => RegExp.escape(x))
     .join('|');
@@ -20,7 +22,9 @@ export function mentions(m, t, r) {
   if (text.includes('@'))
     for (const match of text.matchAll(pattern)) {
       if (match[1] === 'all') for (const u of members) tags.add(u.id);
-      else tags.add(byName.get(match[1]));
+      else if (match[1].startsWith('부서:')) {
+        for (const u of members) if (u.department === match[1].slice(3)) tags.add(u.id);
+      } else tags.add(byName.get(match[1]));
     }
   tags.delete(m.author);
   m.mentions = [...tags];
@@ -180,7 +184,7 @@ export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str
     case 'respond': {
       const i = t.invitations.find((i) => i.to === me && i.id === b.id);
       check(i, '이미 처리한 초대입니다.', 409);
-      const r = t.rooms.find((r) => r.id === i.room && r.private && !r.closed);
+      const r = t.rooms.find((r) => r.id === i.room && !r.closed && !r.archived);
       check(r && access(r, t, i.from) && r.users.includes(i.from) && member(i.from));
       t.invitations = t.invitations.filter((x) => x !== i);
       if (b.accept && !r.users.includes(me)) r.users.push(me);
@@ -191,7 +195,7 @@ export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str
       check(access(r, t, me));
       if (b.operation === 'manager') {
         check(
-          (r.owner === me || me === t.admin) &&
+          (r.owner === me || isAdmin(t, me)) &&
             r.users.includes(b.id) &&
             member(b.id) &&
             ![me, t.admin, r.owner].includes(b.id),
@@ -203,7 +207,7 @@ export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str
       } else if (b.operation === 'cancelInvite') {
         t.invitations = t.invitations.filter((i) => !(i.room === r.id && i.id === b.id));
       } else if (b.operation === 'close') {
-        check(r.owner === me || t.admin === me);
+        check(r.owner === me || isAdmin(t, me));
         r.closed = now;
         clean(r, [...r.users]);
       } else if (b.operation === 'visibility') {
@@ -215,7 +219,7 @@ export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str
             r,
             r.users.filter((x) => !selected.has(x)),
           );
-        } else r.users = t.members.map((u) => u.id);
+        } else r.users = t.members.filter((u) => !u.guest && !u.blocked).map((u) => u.id);
         r.private = b.private;
       } else check(false);
       t.invitations = t.invitations.filter(

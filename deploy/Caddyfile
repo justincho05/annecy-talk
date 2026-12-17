@@ -1,8 +1,9 @@
 {$ANNECY_DOMAIN} {
 	request_body {
-		max_size 31MiB
+		max_size 1024MiB
 	}
 	reverse_proxy messenger:39172 {
+		header_up X-Real-IP {remote_host}
 		flush_interval -1
 	}
 }

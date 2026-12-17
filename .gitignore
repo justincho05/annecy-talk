@@ -11,3 +11,7 @@ backups/
 data/
 *.gguf
 local-ai/
+
+.pnpm-store/
+
+integrations.json

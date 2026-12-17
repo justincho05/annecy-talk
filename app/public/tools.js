@@ -27,6 +27,11 @@ function linkParts(part) {
   } catch {}
 }
 function richText(text) {
+  const blocks = String(text || '').split(/\x60{3}([\s\S]+?)\x60{3}/g);
+  if (blocks.length > 1)
+    return blocks
+      .map((part, i) => (i % 2 ? '<pre><code>' + h(part) + '</code></pre>' : richText(part)))
+      .join('');
   return String(text || '')
     .split(/((?:https?:\/\/|www\.)[^\s<>"']+)/gi)
     .map((part, i) => {
@@ -37,6 +42,9 @@ function richText(text) {
         return `<a href="${h(href)}" target="_blank" rel="noreferrer">${h(value)}</a>${h(part.slice(value.length))}`;
       }
       return h(part)
+        .replace(/\+\+(.+?)\+\+/g, '<u>$1</u>')
+        .replace(/^&gt; (.+)$/gm, '<q>$1</q>')
+        .replace(/^- (.+)$/gm, '• $1')
         .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
         .replace(/~~(.+?)~~/g, '<s>$1</s>')
         .replace(/\x60(.+?)\x60/g, '<code>$1</code>')
@@ -70,7 +78,7 @@ function notificationFields() {
   );
 }
 function allowed(m, p = state.prefs) {
-  if (!p.notify || p.quiet > Date.now()) return false;
+  if (!p.notify || p.quiet > Date.now() || !Plus.inHours(p)) return false;
   if (!m) return true;
   const mode = p.muted.includes(m.room) ? 'off' : p.modes[m.room] || 'inherit';
   return (

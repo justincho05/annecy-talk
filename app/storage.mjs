@@ -31,12 +31,13 @@ export async function maintain(db, dir) {
       for (const old of entries.slice(7)) unlinkSync(join(root, old));
     } finally {
       running = false;
-      if (existsSync(tmp)) unlinkSync(tmp);
+      for (const filename of [tmp, tmp + '-shm', tmp + '-wal'])
+        if (existsSync(filename)) unlinkSync(filename);
     }
   }
   // Copy a v1 database before introducing new tables or updating its state.
   const version = db.prepare('PRAGMA user_version').get().user_version;
-  if (version > 2) throw Error('더 최신 버전에서 저장한 데이터입니다.');
+  if (version > 3) throw Error('더 최신 버전에서 저장한 데이터입니다.');
   const existing = !!db.prepare('SELECT 1 FROM state WHERE id=1').get();
   if (existing) await saveCopy();
   if (version < 2)
@@ -46,6 +47,19 @@ export async function maintain(db, dir) {
     CREATE TABLE IF NOT EXISTS changes (version INTEGER PRIMARY KEY,applied INTEGER);
     INSERT OR IGNORE INTO changes VALUES(2,unixepoch());
     PRAGMA user_version=2; COMMIT;`);
+  if (version < 3) {
+    db.exec('BEGIN IMMEDIATE');
+    if (
+      !db
+        .prepare('pragma table_info(files)')
+        .all()
+        .some((c) => c.name === 'size')
+    )
+      db.exec('ALTER TABLE files ADD COLUMN size INTEGER');
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS chunks(id TEXT,seq INTEGER,body BLOB NOT NULL,PRIMARY KEY(id,seq)) WITHOUT ROWID;INSERT OR IGNORE INTO changes VALUES(3,unixepoch()); PRAGMA user_version=3; COMMIT;',
+    );
+  }
   db.exec('DELETE FROM deliveries WHERE created < unixepoch() - 90*86400');
   setInterval(() => saveCopy().catch(() => console.error('정기 백업 실패')), 86400000).unref();
   return { saveCopy, existing };

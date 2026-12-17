@@ -179,6 +179,16 @@ try {
     await act(mac, 'resend');
     await mac.locator('[data-do=resend]').waitFor({ state: 'detached' });
     assert.equal(await mac.locator('#feed .msgtext').filter({ hasText: 'retry-only' }).count(), 1);
+    await mac
+      .locator('#upload')
+      .setInputFiles({ name: 'cancel.txt', mimeType: 'text/plain', buffer: Buffer.from('cancel') });
+    await mac.locator('#pending [data-do=detach]').click();
+    await mac.locator('#pending .chip').waitFor({ state: 'detached', timeout: 2000 });
+    assert.deepEqual(await mac.evaluate(() => readLocal('compose').attachments[current]), []);
+    await mac.reload();
+    await mac.locator('#text').waitFor();
+    assert.equal(await mac.locator('#pending .chip').count(), 0);
+    console.log('PASS removing a draft attachment persists across reload');
     await mac.route('**/file', (route) => route.abort());
     await mac
       .locator('#upload')

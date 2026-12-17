@@ -160,8 +160,15 @@ const textCache = new Map(),
 const textKey = (m) =>
   JSON.stringify([state.team, state.me, state.ai.chat, state.prefs.language, m.id, m.title, m.text]);
 let translating = false;
+function translatingRoom() {
+  return (
+    !!state?.ai?.chat &&
+    ((state.prefs.auto && state.prefs.provider === state.ai.chat) ||
+      (state.ai.localChat && currentRoom()?.translate))
+  );
+}
 function translated(m) {
-  if (!state.prefs.auto || state.prefs.provider !== state.ai.chat || !state.ai.chat) return '';
+  if (!translatingRoom()) return '';
   const key = textKey(m),
     value = textCache.get(key);
   if (failed.has(key)) return cta('retryTranslate', tr('번역 다시 시도'), m.id, 'subtle');
@@ -174,8 +181,7 @@ const translationObserver = new IntersectionObserver((items) => {
 });
 function observeTranslations() {
   translationObserver.disconnect();
-  if (!state?.prefs.auto || state.prefs.provider !== state.ai.chat || !state.ai.chat || document.hidden)
-    return;
+  if (!translatingRoom() || document.hidden) return;
   document.querySelectorAll('article.message').forEach((el) => {
     const m = message(el.id.replace(/^(msg|detail)-/, ''));
     if (!m || m.deleted || !(m.text || m.title)) return;
@@ -186,7 +192,7 @@ function observeTranslations() {
   });
 }
 async function processTranslations() {
-  if (translating || !waiting.size || !state?.prefs.auto) return;
+  if (translating || !waiting.size || !translatingRoom()) return;
   const batch = [];
   let length = 0;
   for (const id of [...waiting]) {
@@ -321,7 +327,8 @@ async function summarize(offset) {
           `<button class="result noteRow" ${action('source', i.source)}><b>${h(tr(i.group))}</b><div class="aiResult">${h(i.text)}</div><small>${tr('원문 보기')} ↗</small></button>`,
       )
       .join('') +
-    (page.next ? cta('nextSummary', '다음 메시지 요약', page.next, '') : '');
+    (page.next ? cta('nextSummary', '다음 메시지 요약', page.next, '') : '') +
+    cta('askRoom', '이 방에서 후속 질문', summaryQuery.room, 'subtle');
 }
 function webMenu() {
   modal(

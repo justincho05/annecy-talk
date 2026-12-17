@@ -80,13 +80,27 @@ try {
   assert.equal(state.messages.find((m) => m.id === messageId).text, '테스트 대화');
   assert(state.rooms.find((r) => r.id === 'general').pins.includes(messageId));
   assert.equal(await api('/file/' + fileId), 'test data');
-  const old = new DatabaseSync(join(dir, 'backups', readdirSync(join(dir, 'backups'))[0]), {
-    readOnly: true,
-  });
-  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
+  const old = new DatabaseSync(
+    join(
+      dir,
+      'backups',
+      readdirSync(join(dir, 'backups'))
+        .filter((x) => x.endsWith('.sqlite3'))
+        .sort()
+        .at(-1),
+    ),
+    {
+      readOnly: true,
+    },
+  );
+  assert.equal(
+    old.prepare('PRAGMA user_version').get().user_version,
+    Number(process.env.LEGACY_DB_VERSION || 0),
+  );
+  assert.equal(old.prepare('select count(*) as files from files').get().files, 1);
   old.close();
   const db = new DatabaseSync(file, { readOnly: true });
-  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 2);
+  assert.equal(db.prepare('PRAGMA user_version').get().user_version, 3);
   db.close();
   const files = readdirSync('app/public/locales').filter((n) => n.endsWith('.json'));
   assert.equal(files.length, 23);
@@ -96,7 +110,7 @@ try {
   }
   console.log(
     'PASS upgrade from ' +
-      (process.env.LEGACY_SERVER ? 'v1.1 server' : 'v1.1 fixture') +
+      (process.env.LEGACY_SERVER ? 'legacy server schema ' + process.env.LEGACY_DB_VERSION : 'v1.1 fixture') +
       ', preserved attachment, message and pin, pre-upgrade snapshot, 23 language files',
   );
 } finally {

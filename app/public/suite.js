@@ -142,7 +142,19 @@ function signIn() {
   $('#overlay').replaceChildren();
   $('#popup').replaceChildren();
   $('#root').innerHTML =
-    `<form class="splash sign" data-kind="login"><img width="60" src="/media/logo.png" alt=""><strong>Annecy Talk</strong>${accountFields().replace('new-password', 'current-password')}<button class="button primary" type="submit">로그인</button>${cta('register', '초대 코드로 가입', '', '')}<small>${location.protocol === 'http:' ? '신뢰하는 네트워크에서만 로그인하세요.' : ''}</small></form>`;
+    `<form class="splash sign" data-kind="login"><img width="60" src="/media/logo.png" alt=""><strong>Annecy Talk</strong>${accountFields().replace('new-password', 'current-password')}<input name="otp" aria-label="2단계 인증" placeholder="인증 번호 또는 복구 코드 (설정한 경우)" autocomplete="one-time-code"><button class="button primary" type="submit">로그인</button>${cta('register', '초대 코드로 가입', '', '')}<small>${location.protocol === 'http:' ? '신뢰하는 네트워크에서만 로그인하세요.' : ''}</small></form>`;
+  const teams = Plus.remembered();
+  if (teams.length) {
+    const input = $('[name=login]');
+    input.value = teams[0].login;
+    input.setAttribute('list', 'knownTeams');
+    input.insertAdjacentHTML(
+      'afterend',
+      '<datalist id="knownTeams">' +
+        teams.map((x) => '<option value="' + h(x.login) + '">' + h(x.name) + '</option>').join('') +
+        '</datalist>',
+    );
+  }
 }
 function joinPage(needCode) {
   const required = location.protocol === 'https:';

@@ -24,7 +24,7 @@ const unreadNotes = () => state.notes.filter((n) => n.to.includes(state.me) && !
 const noteQueue = [];
 const activeTasks = () => state.prefs.personal.filter((x) => !x.done && x.remind && x.remind <= Date.now());
 function departmentField(d) {
-  return `<label>부서<input name="department" value="${h(d)}" maxlength="30" list="teamList"><datalist id="teamList">${departments.map((v) => `<option value="${v}"></option>`).join('')}</datalist></label>`;
+  return `<label>부서<input name="department" value="${h(d)}" maxlength="60" list="teamList"><datalist id="teamList">${departments.map((v) => `<option value="${v}"></option>`).join('')}</datalist></label>`;
 }
 const liveLabel = (m) => ({ online: '온라인', away: '자리 비움', offline: '오프라인' })[m.statusLive];
 function profileExtras(u) {
@@ -104,7 +104,7 @@ function newNote(id, reply = false) {
     reply ? '쪽지 답장' : '쪽지 쓰기',
     (reply ? `<b>${h(named(id).name)}</b><input hidden name="users" value="${id}">` : chooser) +
       area('쪽지 내용', 'text', '', false) +
-      `<label>파일 첨부<input name="uploads" type="file" multiple></label><small>파일당 30MB · 합계 100MB · 최대 100개</small>`,
+      `<label>파일 첨부<input name="uploads" type="file" multiple></label><small>파일당 1GB · 최대 100개</small>`,
     reply ? '답장 보내기' : '쪽지 보내기',
     'note',
   );
@@ -119,6 +119,7 @@ function newNote(id, reply = false) {
 }
 function officeMenu() {
   return (
+    Plus.menu() +
     line('directory', 'Users', '조직도') +
     line('mail', 'Mail', '쪽지함') +
     line('personalList', 'SquareCheckBig', '내 할 일') +
@@ -144,11 +145,17 @@ function inboxSummary() {
     .join('')}</div>`;
 }
 function panelExtras() {
+  const x = Plus.panelTools(panel);
+  if (x) return x;
   if (panel === 'people')
     return `<div class="flex mini">${cta('directory', '조직도', '', '')}${cta('mail', '쪽지함', '', '')}</div>`;
-  if (panel === 'tasks') return line('personalList', 'SquareCheckBig', '내 할 일');
+  if (panel === 'tasks')
+    return (
+      line('assignTask', 'Users', '여러 담당자 지정') + line('personalList', 'SquareCheckBig', '내 할 일')
+    );
   if (panel === 'alerts')
     return (
+      line('noticeFeed', 'Bell', '알림센터') +
       line('mentions', 'AtSign', '내 멘션') +
       line('threads', 'MessageCircle', '안 읽은 답글') +
       line('invitations', 'UserPlus', '내 초대')

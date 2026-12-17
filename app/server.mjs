@@ -1,3 +1,23 @@
+import { connectors } from './connect.mjs';
+import { workAction, visibleEvents } from './work.mjs';
+import { teamAction, dataFor } from './team.mjs';
+import { documents } from './documents.mjs';
+import { live } from './live.mjs';
+import {
+  security,
+  isAdmin,
+  person,
+  rules,
+  enforce,
+  network,
+  addressOf,
+  audit,
+  inviteInfo,
+  manages,
+  topicRoom,
+  filePolicy,
+} from './policy.mjs';
+import { storage, lookupFile } from './files.mjs';
 import { maintain, preferences, appVersion } from './storage.mjs';
 import { accounts } from './accounts.mjs';
 import { project, mentions, workspaceAction, incremental, canSeeMessage } from './workspace.mjs';
@@ -45,6 +65,42 @@ if (!stored && hosted) {
 }
 save();
 if (!maintenance.existing) await maintenance.saveCopy();
+const services = {
+  state: () => state,
+  auth,
+  check,
+  str,
+  db,
+  revoke,
+  hosted,
+  save,
+  hash,
+  uid,
+  root,
+  samples,
+  sessionFor,
+  signal,
+  readFiles,
+};
+const access = security(services),
+  blobs = storage(services);
+const realtime = live(
+    {
+      ...services,
+      usingPC: (team, user) =>
+        [...presence.values()].some(
+          (x) =>
+            x.user === user &&
+            x.team === team &&
+            x.active &&
+            Date.now() - x.time < 60000 &&
+            !/Mobile|Android/i.test(x.device || ''),
+        ),
+    },
+    access,
+  ),
+  library = documents(services, blobs);
+const connector = connectors({ ...services, change, blobs, realtime, data });
 const presence = new Map();
 function statusFor(team, user) {
   const now = Date.now();
@@ -107,7 +163,7 @@ function roomFor(t, user, id) {
   check(r?.users.includes(user), '참여 중인 대화방에서만 가능합니다.');
   return r;
 }
-function sessionFor(req) {
+function sessionFor(req, relaxed = false) {
   const cookie = req.headers.cookie?.match(/(?:^|; )annecy=([a-f0-9]+)/)?.[1];
   const key = hash(cookie || '');
   const session = state.sessions[key];
@@ -121,11 +177,34 @@ function sessionFor(req) {
     '다시 접속해 주세요.',
     401,
   );
-  return { key, ...session };
+  const actor = {
+    ...session,
+    key,
+    ip: addressOf(req, hosted),
+    device: String(req.headers['user-agent'] || ''),
+  };
+  network(state.teams[actor.team], actor, check);
+  if (!relaxed) {
+    const g = access.gate(actor);
+    check(!g.locked && !g.expired && !g.setup, '인증이 필요합니다.', 423);
+  }
+  return actor;
 }
 function issue(res, session) {
   const secret = uid() + uid();
-  state.sessions[hash(secret)] = { ...session, expires: Date.now() + 31536000000 };
+  const address = addressOf(res.req, hosted);
+  network(state.teams[session.team], { ...session, ip: address }, check);
+  const device = String(res.req.headers['user-agent'] || '').slice(0, 160);
+  audit(state.teams[session.team], session.user, '로그인', device, address);
+  const previous = res.req.headers.cookie?.match(/(?:^|; )annecy=([a-f0-9]+)/)?.[1];
+  if (previous) revoke(hash(previous));
+  state.sessions[hash(secret)] = {
+    ...session,
+    ip: address,
+    device,
+    started: Date.now(),
+    expires: Date.now() + 31536000000,
+  };
   res.setHeader(
     'Set-Cookie',
     'annecy=' + secret + '; HttpOnly; Path=/; SameSite=Lax; Max-Age=31536000' + (hosted ? '; Secure' : ''),
@@ -136,55 +215,87 @@ function snapshot(s, params = new URLSearchParams()) {
     me = s.user;
   const rooms = t.rooms.filter((r) => r.users.includes(me));
   const canSee = (id) => rooms.some((r) => r.id === id);
-  const members = t.members.map((m) => ({
-    ...m,
-    ...(m.id === me || rooms.some((r) => r.users.includes(m.id))
-      ? {}
-      : { phone: undefined, email: undefined }),
-    statusLive: m.sample
-      ? ['p0', 'p1', 'p3'].includes(m.id)
-        ? 'online'
-        : 'offline'
-      : statusFor(s.team, m.id).status,
-    online: m.sample ? ['p0', 'p1', 'p3'].includes(m.id) : online.has(s.team + ':' + m.id),
-  }));
+  const actor = person(t, me);
+  const members = t.members
+    .filter((m) => !actor.guest || rooms.some((r) => r.users.includes(m.id)))
+    .map((m) => ({
+      ...m,
+      ...(m.id === me || rooms.some((r) => r.users.includes(m.id))
+        ? {}
+        : { phone: undefined, email: undefined }),
+      statusLive:
+        m.away?.start <= Date.now() && Date.now() < m.away.end
+          ? 'away'
+          : m.sample
+            ? ['p0', 'p1', 'p3'].includes(m.id)
+              ? 'online'
+              : 'offline'
+            : statusFor(s.team, m.id).status,
+      online: m.sample ? ['p0', 'p1', 'p3'].includes(m.id) : online.has(s.team + ':' + m.id),
+    }));
   const messages = t.messages.filter((m) => canSee(m.room));
+  function receipts(board) {
+    const mode = actor.guest ? 'off' : rules(t).receipts;
+    const own = new Map();
+    if (mode === 'author')
+      for (const m of messages) {
+        if (m.author !== me || m.deleted || !canSeeMessage(m, t.preferences[me])) continue;
+        if ((m.board ?? t.rooms.find((r) => r.id === m.room)?.kind === 'board') !== board) continue;
+        if (!own.has(m.room)) own.set(m.room, []);
+        own.get(m.room).push(m.time);
+      }
+    return Object.fromEntries(
+      rooms.map((r) => [
+        r.id,
+        Object.fromEntries(
+          (mode === 'off' ? [] : r.users).map((u) => {
+            const p = t.preferences[u];
+            const time = (board ? p?.boardReads : p?.reads)?.[r.id] || 0;
+            return [u, mode === 'author' ? own.get(r.id)?.findLast((n) => n <= time) || 0 : time];
+          }),
+        ),
+      ]),
+    );
+  }
   return {
     me,
     team: s.team,
     name: t.name,
     demo: t.demo,
-    admin: me === t.admin,
+    admin: isAdmin(t, me),
+    teamOwner: me === t.admin,
+    adminId: t.admin,
+    guest: !!actor.guest,
+    policy: {
+      receipts: rules(t).receipts,
+      mark: rules(t).mark,
+      invite: rules(t).invite,
+      external: rules(t).external,
+    },
+    otp: !!access.info(s).secret,
+    screens: realtime.list(s),
+    pushKey: realtime.key,
     owner: s.owner || false,
     teams: s.owner ? Object.entries(state.teams).map(([id, g]) => ({ id, name: g.name })) : [],
     members,
     ...project(t, me, rooms, messages, params),
+    ...dataFor(t, s),
     login: auth.current(s)?.login || '',
     hosted: !!hosted,
     ai: aiStatus(),
     publicRooms: t.rooms
-      .filter((r) => !r.closed && !r.private && !canSee(r.id))
+      .filter((r) => !actor.guest && !r.closed && !r.private && !canSee(r.id))
       .map((r) => ({ name: r.name, id: r.id, description: r.description })),
     scheduled: t.scheduled.filter((m) => m.author === me && canSee(m.room)),
-    events: t.events.filter((e) => canSee(e.room)),
+    events: visibleEvents(t, me),
     sharing: !!lan && s.owner,
     address: lan && s.owner ? 'http://' + lanIp + ':' + lan.address().port + '/' : '',
     phonePair:
       s.owner && phonePair?.team === s.team && phonePair.room
         ? { id: phonePair.id, room: phonePair.room }
         : null,
-    boardReadBy: Object.fromEntries(
-      rooms.map((r) => [
-        r.id,
-        Object.fromEntries(r.users.map((u) => [u, t.preferences[u]?.boardReads?.[r.id] || 0])),
-      ]),
-    ),
-    readBy: Object.fromEntries(
-      rooms.map((r) => [
-        r.id,
-        Object.fromEntries(r.users.map((u) => [u, t.preferences[u]?.reads[r.id] || 0])),
-      ]),
-    ),
+    boardReadBy: receipts(true),
+    readBy: receipts(false),
   };
 }
 function readFiles(t, s, ids, bulk = false) {
@@ -197,20 +308,18 @@ function readFiles(t, s, ids, bulk = false) {
         m.files.some((f) => f.id === id) &&
         t.rooms.some((r) => r.id === m.room && r.users.includes(s.user)),
     );
-    if (source) return source.files.find((f) => f.id === id);
+    if (source) {
+      filePolicy(t, s, false, check);
+      return source.files.find((f) => f.id === id);
+    }
     const row = db
       .prepare(
-        'SELECT id,name,mime AS type,length(body) AS size FROM files WHERE id=? AND team=? AND author=?',
+        'SELECT id,name,mime AS type,coalesce(size,length(body)) AS size FROM files WHERE id=? AND team=? AND author=?',
       )
       .get(String(id), s.team, s.user);
     check(row, '파일을 다시 선택해 주세요.', 400);
     return row;
   });
-  check(
-    !bulk || files.reduce((v, f) => v + f.size, 0) <= 100 * 1024 * 1024,
-    '첨부 합계는 100MB까지입니다.',
-    400,
-  );
   return files;
 }
 const toggle = (a, item) => (a.includes(item) ? a.filter((x) => x !== item) : [...a, item]);
@@ -222,7 +331,8 @@ function change(s, b) {
     now = Date.now();
   const member = (id) => t.members.some((m) => m.id === id && !m.blocked);
   const people = (ids) => [...new Set([me, ...(Array.isArray(ids) ? ids : []).filter(member)])];
-  const admin = () => check(t.admin === me);
+  const admin = () => check(isAdmin(t, me));
+  enforce(t, s, b, check);
   const getRoom = () => roomFor(t, me, b.room);
   const msg = t.messages.find((m) => m.id === b.id);
   const message = () => {
@@ -256,27 +366,54 @@ function change(s, b) {
       admin();
       t.name = str(b.name, 40);
       break;
-    case 'block': {
-      admin();
-      const target = t.members.find((m) => m.id === b.id);
-      check(target && target.id !== me && !target.sample);
-      target.blocked = !target.blocked;
-      if (target.blocked) {
-        for (const [res, session] of sockets)
-          if (session.user === target.id && session.team === s.team) {
-            res.write('event: revoke\ndata: blocked\n\n');
-            res.end();
+    case 'userSettings': {
+      const start = Number(b.from),
+        end = Number(b.until);
+      check(!b.away || (start > 0 && end > start && end < 8640000000000000), '부재 기간을 확인하세요.', 400);
+      check(
+        !b.hours ||
+          (/^\d\d:\d\d$/.test(b.start) &&
+            /^\d\d:\d\d$/.test(b.end) &&
+            b.start < b.end &&
+            Array.isArray(b.days) &&
+            b.days.length),
+        '알림 요일과 시간을 확인하세요.',
+        400,
+      );
+      user.away = b.away ? { start, end, note: str(b.note, 100, false), silent: !!b.silent } : null;
+      p.hours = b.hours
+        ? {
+            days: b.days,
+            start: b.start,
+            end: b.end,
+            offset: Math.min(840, Math.max(-840, Number(b.offset) || 0)),
           }
-        t.scheduled = t.scheduled.filter((m) => m.author !== target.id);
-      }
+        : null;
+      p.sort = ['recent', 'abc', 'default'].includes(b.sort) ? b.sort : 'default';
+      p.dark = !!b.dark;
+      p.simultaneous = b.simultaneous !== false;
+      p.lock = Number(b.lock) || 0;
       break;
+    }
+    case 'policy':
+    case 'admin':
+    case 'block':
+      return access.change(s, b);
+    case 'orgEdit': {
+      admin();
+      const m = person(t, b.id);
+      check(m && !m.retired && (me === t.admin || m.id === me || !isAdmin(t, m.id)));
+      m.department = str(b.department, 60, false);
+      m.role = str(b.role, 30, false);
+      audit(t, me, '소속과 직책', m.name, s.ip);
+      return {};
     }
     case 'profile': {
       const name = str(b.name, 24);
       check(!t.members.some((m) => m.name === name && m.id !== me), '이미 사용 중인 이름입니다.', 400);
       const status = str(b.status, 50, false),
         role = str(b.role, 30, false),
-        department = str(b.department, 30, false);
+        department = str(b.department, 60, false);
       if (b.photo)
         check(
           typeof b.photo === 'string' &&
@@ -321,21 +458,24 @@ function change(s, b) {
           (r) =>
             r.kind === 'dm' && r.users.length === users.length && users.every((u) => r.users.includes(u)),
         );
-        if (found) return { room: found.id };
+        if (found && !b.separate) return { room: found.id };
       }
-      const name = dm ? '' : str(b.name, 100);
+      const name = dm ? str(b.name, 100, false) : str(b.name, 100);
       if (!dm) check(!t.rooms.some((r) => !r.closed && r.name === name), '같은 이름의 토픽이 있습니다.', 400);
       const r = {
         id: uid(),
         name,
         kind,
         private: priv,
+        auto: b.auto !== false,
         description: str(b.description, 300, false),
         users: dm
           ? users
           : priv
             ? users.filter((id) => id === me || t.members.find((u) => u.id === id)?.sample)
-            : t.members.map((m) => m.id),
+            : b.auto === false
+              ? [me]
+              : t.members.filter((m) => !m.guest && !m.blocked).map((m) => m.id),
         owner: me,
         pin: '',
         managers: [],
@@ -358,7 +498,7 @@ function change(s, b) {
     }
     case 'editRoom': {
       const r = getRoom();
-      check(!['self', 'dm'].includes(r.kind) && (me === r.owner || me === t.admin));
+      check(topicRoom(r) && manages(t, r, me));
       const name = str(b.name, 100);
       check(
         !t.rooms.some((x) => !x.closed && x.id !== r.id && x.name === name),
@@ -427,6 +567,7 @@ function change(s, b) {
       );
       const extra = { title, files, board: !!board };
       if (b.parent) {
+        check(files.length <= 10, '댓글에 한 번에 10개까지 첨부할 수 있습니다.', 400);
         check(
           t.messages.some(
             (m) => m.room === r.id && m.id === b.parent && !m.parent && !m.deleted && canSeeMessage(m, p),
@@ -479,6 +620,7 @@ function change(s, b) {
       break;
     case 'forward': {
       message();
+      if (msg.files.length) filePolicy(t, s, false, check);
       const r = getRoom();
       return post(r, msg.text || msg.title || '공유한 파일', {
         board: ['chat', 'board'].includes(r.kind) && (b.board ?? r.kind === 'board'),
@@ -497,7 +639,6 @@ function change(s, b) {
     case 'delete': {
       const r = message();
       check(msg.author === me);
-      check(now - msg.time <= 300000, '모두에게서 삭제는 5분 이내에 가능합니다.', 400);
       const { id, room, author, time, parent, board } = msg;
       t.messages[t.messages.indexOf(msg)] = {
         id,
@@ -535,7 +676,7 @@ function change(s, b) {
       break;
     case 'done':
       message();
-      check(msg.task);
+      check(msg.task && !msg.task.users);
       msg.task.done = !msg.task.done;
       break;
     case 'review':
@@ -580,6 +721,9 @@ function change(s, b) {
       t.events = t.events.filter((e) => !(e.id === b.id && e.author === me));
       break;
     default:
+      const context = { ...services, s, t, me, p, b, member, user, getRoom, message, msg, post, now };
+      const result = teamAction(context) || workAction(context);
+      if (result) return result;
       return workspaceAction({
         t,
         me,
@@ -603,7 +747,15 @@ function dispatchDue() {
     if (!due.length) continue;
     t.scheduled = t.scheduled.filter((m) => m.time > now);
     for (const m of due)
-      if (t.rooms.some((r) => r.id === m.room && r.users.includes(m.author))) {
+      if (
+        t.rooms.some(
+          (r) =>
+            r.id === m.room &&
+            r.users.includes(m.author) &&
+            !r.archived &&
+            (!r.readonly || manages(t, r, m.author)),
+        )
+      ) {
         const item = { ...m, time: now, reactions: {}, scheduled: true };
         mentions(
           item,
@@ -611,6 +763,8 @@ function dispatchDue() {
           t.rooms.find((r) => r.id === m.room),
         );
         t.messages.push(item);
+        realtime.push(id, item);
+        connector.deliver(id, item).catch(() => {});
       }
     save();
     signal(id);
@@ -622,6 +776,7 @@ setInterval(() => {
   for (const res of sockets.keys()) if (!res.writableEnded && !res.destroyed) res.write(': heartbeat\n\n');
 }, 20000);
 const mime = {
+  '.webmanifest': 'application/manifest+json',
   '.html': 'text/html; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -639,7 +794,7 @@ async function read(req, max) {
   let n = 0;
   for await (const c of req) {
     n += c.length;
-    check(n <= max, '파일은 30MB 이하만 첨부할 수 있습니다.', 413);
+    check(n <= max, '요청 크기를 줄여 주세요.', 413);
     chunks.push(c);
   }
   return Buffer.concat(chunks);
@@ -671,6 +826,26 @@ async function handler(req, res) {
       'Content-Security-Policy',
       "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
+    if (/^\/vendor\/(calendar\.js|pdf(\.worker)?\.min\.mjs)$/.test(p)) {
+      res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+      return res.end(readFileSync(join(root, '..', p)));
+    }
+    if (/^\/shared\/[0-9a-f]{64}$/.test(p)) {
+      const key = hash(p.slice(8));
+      for (const [team, t] of Object.entries(state.teams)) {
+        const v = t.shares?.find((x) => x.key === key && x.until > Date.now());
+        if (!v || !rules(t).external || person(t, v.by)?.blocked) continue;
+        const owner = {
+          team,
+          user: v.by,
+          ip: addressOf(req, hosted),
+          device: String(req.headers['user-agent'] || ''),
+        };
+        network(t, owner, check);
+        return await blobs.download(req, res, owner, lookupFile(t, owner, v.file), true, true);
+      }
+      fail('링크가 만료되었습니다.', 404);
+    }
     if (p === '/version') return send(res, version());
     if (local && unused && p === '/start/' + launch) {
       unused = false;
@@ -683,7 +858,7 @@ async function handler(req, res) {
     }
     if (
       p === '/' ||
-      /^\/(app\.js|icons\.js|suite\.js|i18n\.js|office\.js|tools\.js|suite\.css|locales\/[A-Za-z-]+\.json|style\.css|media\/(u[0-5]\.jpg|logo\.png))$/.test(
+      /^\/(app\.js|plus\.css|plus\.js|studio\.js|sw\.js|app\.webmanifest|icons\.js|suite\.js|i18n\.js|office\.js|tools\.js|suite\.css|locales\/[A-Za-z-]+\.json|style\.css|media\/(u[0-5]\.jpg|logo\.png))$/.test(
         p,
       )
     ) {
@@ -692,29 +867,35 @@ async function handler(req, res) {
       res.end(readFileSync(join(root, file)));
       return;
     }
+    if(p==='/mcp' && req.method!=='POST') {
+      res.writeHead(405,{Allow:'POST'});
+      return res.end();
+    }
+    if (/^\/hooks\/[0-9a-f]{64}$/.test(p) && req.method === 'HEAD') {
+      res.writeHead(200);
+      return res.end();
+    }
+    if (req.method === 'POST' && (p === '/mcp' || /^\/hooks\/[0-9a-f]{64}$/.test(p))) {
+      check(!req.headers.origin || req.headers.origin === (hosted || 'http://' + host));
+      const b = JSON.parse((await read(req, 1000000)).toString());
+      const result = p === '/mcp' ? connector.mcp(req, b) : connector.incoming(req, p.slice(7), b);
+      if (!result) {
+        res.writeHead(202);
+        return res.end();
+      }
+      return send(res, result);
+    }
     if (req.method === 'POST') {
       check(
         req.headers['x-annecy'] === '1' &&
           (!req.headers.origin || req.headers.origin === (hosted || 'http://' + host)),
       );
-      if (p === '/file') {
-        const s = sessionFor(req),
-          id = uid(),
-          body = await read(req, 30 * 1024 * 1024);
-        const name = str(decodeURIComponent(req.headers['x-name'] || ''), 255).replace(/[\/\\\r\n]/g, '_');
-        sessionFor(req);
-        const raw = req.headers['content-type'] || '';
-        const video =
-          (['video/mp4', 'video/quicktime'].includes(raw) && body.toString('ascii', 4, 8) === 'ftyp') ||
-          (raw === 'video/webm' && body.toString('hex', 0, 4) === '1a45dfa3');
-        const type =
-          video || /^image\/(png|jpeg|webp|gif)$/.test(raw)
-            ? req.headers['content-type']
-            : 'application/octet-stream';
-        db.prepare('INSERT INTO files VALUES(?,?,?,?,?,?)').run(id, s.team, s.user, name, type, body);
-        return send(res, { id, name, type, size: body.length });
+      if (p === '/display') {
+        realtime.frame(req, await read(req, 2000000));
+        return send(res, { ok: true });
       }
-      const body = JSON.parse((await read(req, 100000)).toString());
+      if (p === '/file') return send(res, await blobs.upload(req));
+      const body = JSON.parse((await read(req, 400000)).toString());
       if (p === '/login') {
         const login = await auth.credentials(req, body, true);
         const t = state.teams[login.team];
@@ -723,7 +904,8 @@ async function handler(req, res) {
           '로그인할 수 없습니다.',
           401,
         );
-        login.owner = login.user === t.admin && !!(local || hosted);
+        login.owner = login.user === 'me' && !!(local || hosted);
+        access.verify(login, body.otp);
         if (local && login.owner) state.last = login.team;
         issue(res, login);
         save();
@@ -772,7 +954,8 @@ async function handler(req, res) {
           while (t.members.some((m) => m.name === name)) name = '내 휴대폰 ' + ++number;
         }
         check(!t.members.some((m) => m.name === name), '이미 사용 중인 이름입니다.', 400);
-        if (body.login || body.password || hosted) {
+        network(t, { ip: addressOf(req, hosted) }, check);
+        if (body.login || body.password || hosted || rules(t).requireOtp || rules(t).expiry) {
           const record = await auth.credentials(req, body);
           check(
             state.invites[key] === inv && inv.until > Date.now() && !t.members.some((m) => m.name === name),
@@ -784,14 +967,25 @@ async function handler(req, res) {
         t.members.push({
           id,
           name,
-          role: '멤버',
+          guest: !!inv.guest,
+          joined: Date.now(),
+          role: inv.guest ? '준회원' : '멤버',
           department: '',
           status: '',
           avatar: '',
           color: t.members.length % 6,
         });
         t.preferences[id] = { stars: [], marks: [], muted: [], folders: {}, reads: {}, notify: true };
-        for (const r of t.rooms) if (!r.private && !r.closed) r.users.push(id);
+        for (const r of t.rooms)
+          if (
+            topicRoom(r) &&
+            !r.closed &&
+            !r.archived &&
+            ((!inv.guest && !r.private && r.auto !== false) ||
+              (inv.rooms?.includes(r.id) &&
+                (!r.private || (r.users.includes(inv.by) && manages(t, r, inv.by)))))
+          )
+            r.users.push(id);
         t.rooms.push({
           name: '나와의 대화',
           kind: 'self',
@@ -810,7 +1004,91 @@ async function handler(req, res) {
         signal(inv.team);
         return send(res, { ok: true });
       }
-      const s = sessionFor(req);
+      const s = sessionFor(req, ['/logout', '/security', '/account'].includes(p));
+      if (p === '/picker') {
+        check(!person(state.teams[s.team], s.user).guest && body.op !== 'callback');
+        return send(res, await connector.picker(req, body));
+      }
+      if (p === '/hooks') return send(res, await connector.hooks(s, body));
+      if (p === '/link' || p === '/cloud')
+        return send(res, await connector.linked(req, s, body, p === '/cloud'));
+      if (p === '/preview') {
+        const v = await library.preview(s, body, res);
+        if (v) return send(res, v);
+        return;
+      }
+      if (p === '/index-pdf') return send(res, library.pdf(s, body));
+      if (p === '/ask') return send(res, await library.ask(s, body, req));
+      if (p === '/find') {
+        const t = state.teams[s.team],
+          me = s.user;
+        const q = str(body.q, 200, false).toLowerCase();
+        const allowed = new Map(
+          t.rooms
+            .filter(
+              (r) =>
+                !r.closed && (r.users.includes(me) || (!person(t, me).guest && !r.private && body.public)),
+            )
+            .map((r) => [r.id, r]),
+        );
+        const results = [];
+        for (let i = t.messages.length - 1; i >= 0; i--) {
+          const m = t.messages[i],
+            r = allowed.get(m.room);
+          if (
+            !r ||
+            m.deleted ||
+            !canSeeMessage(m, t.preferences[me]) ||
+            (body.room && m.room !== body.room) ||
+            (body.author && m.author !== body.author) ||
+            (body.from && m.time < body.from) ||
+            (body.to && m.time >= body.to)
+          )
+            continue;
+          if (
+            (body.type === 'files' && !m.files.length) ||
+            (body.type === 'board' && !m.board) ||
+            (body.type === 'poll' && !m.poll)
+          )
+            continue;
+          if (q && ![m.title, m.text, ...m.files.map((f) => f.name)].join(' ').toLowerCase().includes(q))
+            continue;
+          results.push({
+            id: m.id,
+            room: r.id,
+            name: r.name,
+            author: m.author,
+            time: m.time,
+            text: (m.title || m.text || m.files[0]?.name || '').slice(0, 500),
+          });
+          if (results.length >= 200) break;
+        }
+        return send(res, { results });
+      }
+      if (p === '/screen') return send(res, realtime.screen(s, body));
+      if (p === '/push') return send(res, await realtime.subscribe(s, body));
+      if (p === '/admin') return send(res, access.adminData(s));
+      if (p === '/security') {
+        const gate = access.gate(s);
+        if (body.op === 'unlock') {
+          const old = auth.current(s);
+          check(old);
+          const v = await auth.credentials(req, { login: old.login, password: body.password }, true);
+          check(v.user === s.user);
+          delete state.sessions[s.key].locked;
+          save();
+          return send(res, { ok: true });
+        }
+        check(
+          body.op === 'status' ||
+            (!gate.locked &&
+              (!gate.expired || gate.setup) &&
+              (!gate.setup || ['begin', 'finish'].includes(body.op))),
+        );
+        const result = access.settings(s, body);
+        save();
+        return send(res, result);
+      }
       if (p === '/logout') {
         check(auth.current(s), '로그아웃 전에 직원 계정을 등록하세요.', 400);
         revoke(s.key);
@@ -821,9 +1099,15 @@ async function handler(req, res) {
       if (p === '/account') {
         const old = auth.current(s);
         const details = await auth.credentials(req, body, false, old);
-        const active = sessionFor(req);
+        const active = sessionFor(req, true);
+        check(
+          !active.locked && (!access.gate(s).expired || body.password !== body.previous),
+          '새 비밀번호를 입력하세요.',
+          400,
+        );
         check(active.team === s.team);
         auth.bind(s, details, old);
+        access.info(s).changed = Date.now();
         for (const [k, v] of Object.entries(state.sessions))
           if ((v.team === s.team || s.user === 'me') && v.user === s.user && k !== s.key) revoke(k);
         save();
@@ -872,18 +1156,23 @@ async function handler(req, res) {
         return send(res, { ok: true });
       }
       if (p === '/invite' || p === '/open') {
-        check(s.owner && (local || hosted));
+        const invitation = inviteInfo(state.teams[s.team], s, body, check);
+        check((s.owner && local) || (p === '/invite' && !body.phone && (hosted || lan)));
+        check(
+          !body.phone || !(rules(state.teams[s.team]).requireOtp || rules(state.teams[s.team]).expiry),
+          '2단계 인증 팀은 직원 계정을 이용하세요.',
+        );
         if (hosted) {
           check(p === '/invite' && !body.phone);
           const token = uid() + uid();
-          state.invites[hash(token)] = { team: s.team, until: Date.now() + 86400000 };
+          state.invites[hash(token)] = invitation;
           save();
-          return send(res, { url: hosted + '/#join=' + token });
+          return send(res, await connector.invite(hosted + '/#join=' + token, body.email));
         }
         if (!lan) {
           const ip = process.env.ANNECY_TEST ? '127.0.0.1' : address();
           check(ip, '같은 Wi-Fi에 연결한 뒤 다시 시도해 주세요.', 400);
-          const srv = http.createServer(handler);
+          const srv = http.createServer({ requestTimeout: 3600000 }, handler);
           await new Promise((resolve, reject) => {
             srv.once('error', reject);
             srv.listen(process.env.ANNECY_TEST ? 0 : server.address().port, ip, resolve);
@@ -904,9 +1193,15 @@ async function handler(req, res) {
           });
         }
         const token = uid() + uid();
-        state.invites[hash(token)] = { team: s.team, until: Date.now() + 86400000 };
+        state.invites[hash(token)] = invitation;
         save();
-        return send(res, { url: 'http://' + lanIp + ':' + lan.address().port + '/#join=' + token });
+        return send(
+          res,
+          await connector.invite(
+            'http://' + lanIp + ':' + lan.address().port + '/#join=' + token,
+            body.email,
+          ),
+        );
       }
       if (p === '/stop') {
         check(s.owner && local);
@@ -953,9 +1248,24 @@ async function handler(req, res) {
         throw e;
       }
       signal(s.team);
+      const t = state.teams[s.team];
+      if (result.id) {
+        const item = t.messages.find((m) => m.id === result.id) || t.notes.find((m) => m.id === result.id);
+        if (item) {
+          realtime.push(s.team, item);
+          connector.deliver(s.team, item).catch(() => {});
+        }
+      }
       return send(res, result);
     }
     const s = sessionFor(req);
+    if (p === '/cloud-return') {
+      check(!person(state.teams[s.team], s.user).guest);
+      await connector.picker(req, { state: params.get('state'), code: params.get('code'), op: 'callback' });
+      res.writeHead(303, { Location: '/#cloud' });
+      return res.end();
+    }
+    if (p.startsWith('/screen/')) return realtime.view(s, p.slice(8), res);
     if (p === '/state') {
       const result = snapshot(s, params);
       return send(res, params.has('sync') ? incremental(result, s, params.get('sync')) : result);
@@ -980,48 +1290,8 @@ async function handler(req, res) {
       return;
     }
     if (/^\/file\/[a-zA-Z0-9]+$/.test(p)) {
-      const id = p.slice(6);
-      const t = state.teams[s.team];
-      const found = t.messages.find(
-        (m) =>
-          canSeeMessage(m, t.preferences[s.user]) &&
-          m.files.some((f) => f.id === id) &&
-          t.rooms.some((r) => r.id === m.room && r.users.includes(s.user)),
-      );
-      const note = t.notes.find(
-        (n) => (n.from === s.user || n.to.includes(s.user)) && n.files.some((f) => f.id === id),
-      );
-      check(found || note);
-      const f = (found || note).files.find((f) => f.id === id);
-      const data = Object.hasOwn(samples, id)
-        ? readFileSync(join(root, 'media', samples[id]))
-        : db.prepare('SELECT body FROM files WHERE id=? AND team=?').get(id, s.team)?.body;
-      check(data, '파일을 찾을 수 없습니다.', 404);
-      const inline = /^(image|video)\//.test(f.type) && !req.url.includes('download');
-      res.setHeader('Content-Type', inline ? f.type : 'application/octet-stream');
-      res.setHeader(
-        'Content-Disposition',
-        (inline ? 'inline' : 'attachment') + "; filename*=UTF-8''" + encodeURIComponent(f.name),
-      );
-      if (inline && f.type.startsWith('video/')) {
-        res.setHeader('Accept-Ranges', 'bytes');
-        const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
-        if (match) {
-          const from = +match[1],
-            to = match[2] ? Math.min(data.length - 1, +match[2]) : data.length - 1;
-          if (from > to) {
-            res.writeHead(416, { 'Content-Range': 'bytes */' + data.length });
-            return res.end();
-          }
-          res.writeHead(206, {
-            'Content-Range': 'bytes ' + from + '-' + to + '/' + data.length,
-            'Content-Length': to - from + 1,
-          });
-          return res.end(data.subarray(from, to + 1));
-        }
-      }
-      res.end(data);
-      return;
+      const f = lookupFile(state.teams[s.team], s, p.slice(6));
+      return await blobs.download(req, res, s, f, params.has('download'));
     }
     fail('찾을 수 없습니다.', 404);
   } catch (e) {
@@ -1031,7 +1301,7 @@ async function handler(req, res) {
     else res.end();
   }
 }
-const server = http.createServer(handler);
+const server = http.createServer({ requestTimeout: 3600000 }, handler);
 const port = Number(process.env.ANNECY_PORT ?? 39172);
 server.listen(port, hosted && !process.env.ANNECY_TEST ? '0.0.0.0' : '127.0.0.1', () =>
   hosted

@@ -6,3 +6,5 @@
 **/.env*
 **/assistant.json
 **/*.sqlite3*
+
+**/integrations.json
