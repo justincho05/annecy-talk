@@ -1,0 +1,53 @@
+#phoneTabs { display:none }
+#phoneServer:not([hidden]) { position:fixed; top:max(10px,env(safe-area-inset-top)); right:12px; color:#2158b0; background:white; border:1px solid #dce4ef; padding:7px 11px; font-size:13px; border-radius:14px; z-index:27 }
+@media (max-width:760px) {
+  body { --safe:env(safe-area-inset-bottom,0px); --tabs:0px; }
+  body.phone-ready:not(.phone-typing) { --tabs:calc(59px + var(--safe)); }
+  body.phone-ready:not(.phone-typing) #phoneTabs {
+    display:flex; align-items:stretch; height:var(--tabs); padding-bottom:var(--safe); background:white;
+    border-top:1px solid #e2e9f1; position:fixed; bottom:0; left:0; right:0; z-index:24;
+  }
+  #phoneTabs button { display:flex; flex:1; min-width:0; flex-direction:column; gap:4px; align-items:center; justify-content:center; color:#64748b; font-weight:550; font-size:11px }
+  #phoneTabs span {max-width:95%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  #phoneTabs button[aria-current=page] { color:var(--blue) }
+  #root {position:fixed;left:0;right:0;top:var(--phone-y,0px);height:calc(var(--phone-height,100dvh) - var(--tabs));padding-top:env(safe-area-inset-top)}
+  .with-panel #panel { top:env(safe-area-inset-top); width:100%; box-shadow:none; background:white }
+  .with-panel:not(.show-side) #center {visibility:hidden}
+  body.show-side #rail {display:none}
+  body.show-side #side {flex-basis:100%;border:none;background:white}
+  #side .team {height:58px;padding:0 14px 0 20px}
+  #side .team > button:first-child span {font-size:22px}
+  #side .quick {height:41px; border:none;background:#f2f5fa; margin:0 16px 5px;border-radius:11px}
+  #side kbd {display:none}
+  #rooms .room {min-height:53px;height:auto;padding:9px 13px;font-size:16px;border-radius:12px;gap:13px}
+  #rooms .room > .avatar {--n:37px!important}
+  #rooms .room > .icon {width:21px;height:21px;margin:0 8px}
+  .roomPreview {display:block;font-size:13px;line-height:20px;color:#66758c;font-weight:400}
+  .group-title .flex { height:38px; font-size:14px }
+  #side .group-title {height:37px}
+  .group-title .ib,.heading .ib,.panelhead .ib,.teamfoot .ib {width:38px;height:40px}
+  #side .group {margin-top:12px}
+  .heading {padding:0 5px;height:55px}
+  .heading .roomtitle {gap:2px}
+  .heading .roomtitle h1 {font-size:16px}
+  .heading .roomtitle .ib {width:27px}
+  .heading>.spacer,.toolbar .divider {display:none}
+  .message {padding:11px 14px}
+  .message .tools {right:9px}
+  .message .filetile {max-width:100%;min-width:0}
+  .composearea {padding:6px 10px 8px}
+  #compose {border-radius:16px;padding:10px 12px}
+  .toolbar .ib {width:clamp(30px,9vw,40px);height:36px}
+  .toolbar .send {width:38px;height:36px;justify-content:center;border-radius:11px}
+  .toolbar {gap:0}
+  .replybox {margin-bottom:8px}
+  .shade {padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,var(--safe));height:var(--phone-height,100dvh);top:var(--phone-y,0px)}
+  .shade .dialog {max-height:95%}
+  .popover {max-height:min(65dvh,520px);overflow-y:auto}
+  #toasts {bottom:calc(12px + var(--tabs))}
+  .line {min-height:42px}
+  .sign {padding-top:44px}
+  #root .splash {max-width:100%;box-sizing:border-box}
+  .phone-typing #phoneServer,.phone-ready .toolbar small {display:none}
+}
+@media(max-width:360px) { .heading .roomtitle .ib {display:none} .heading .ib {width:33px} }

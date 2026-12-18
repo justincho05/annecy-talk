@@ -849,7 +849,7 @@ async function handler(req, res) {
     }
     if (
       p === '/' ||
-      /^\/(app\.js|plus\.css|plus\.js|studio\.js|sw\.js|app\.webmanifest|icons\.js|suite\.js|i18n\.js|office\.js|tools\.js|suite\.css|locales\/[A-Za-z-]+\.json|style\.css|media\/(u[0-5]\.jpg|logo\.png))$/.test(
+      /^\/(app\.js|mobile\.(js|css)|plus\.css|plus\.js|studio\.js|sw\.js|app\.webmanifest|icons\.js|suite\.js|i18n\.js|office\.js|tools\.js|suite\.css|locales\/[A-Za-z-]+\.json|style\.css|media\/(u[0-5]\.jpg|logo\.png|mobile-(192|512)\.png))$/.test(
         p,
       )
     ) {

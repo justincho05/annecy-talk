@@ -1003,6 +1003,7 @@ function openPanel(name, scope = {}, parent = '') {
   render();
   if ($('#results')) $('#results').scrollTop = parent ? $('#results').scrollHeight : 0;
   if (name === 'search') $('#query')?.focus();
+  if (!panel && matchMedia('(max-width: 760px)').matches) queueMicrotask(markRead);
 }
 function jump(id) {
   const m = message(id);
@@ -1031,6 +1032,7 @@ function report(err) {
   toast(err.message === 'Failed to fetch' ? '연결이 끊겼습니다. 잠시 후 다시 시도하세요.' : err.message);
 }
 function markRead() {
+  if (matchMedia('(max-width: 760px)').matches && (document.body.classList.contains('show-side') || panel)) return;
   if (!document.hidden && currentRoom() && unread(currentRoom())) {
     const time = lastTime(current),
       board = isBoard(currentRoom()),
@@ -1621,7 +1623,7 @@ async function act(el) {
     case 'attach':
       pop(
         el,
-        line('upload', 'Paperclip', '이 컴퓨터에서 첨부') +
+        line('upload', 'Paperclip', matchMedia('(max-width: 760px)').matches ? '이 기기에서 첨부' : '이 컴퓨터에서 첨부') +
           line('panel', 'FolderOpen', '내 드라이브', 'drive'),
       );
       return;

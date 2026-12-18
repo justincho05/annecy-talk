@@ -1,0 +1,38 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		BBBBBBBBBBBBBBBBBBBBBBB1 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AnnecyTalk.swift"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB2 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Team.swift"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB3 = { isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Assets.xcassets"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB4 = { isa = PBXFileReference; lastKnownFileType = text.html; path = "../shared/connect.html"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB5 = { isa = PBXFileReference; lastKnownFileType = text.css; path = "../../app/public/mobile.css"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB6 = { isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = "../../app/public/mobile.js"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB7 = { isa = PBXFileReference; lastKnownFileType = image.png; path = "../../app/public/media/mobile-192.png"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB8 = { isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBBB9 = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB1; };
+		BBBBBBBBBBBBBBBBBBBBBBBA = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB2; };
+		BBBBBBBBBBBBBBBBBBBBBBBB = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB3; };
+		BBBBBBBBBBBBBBBBBBBBBBBC = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB4; };
+		BBBBBBBBBBBBBBBBBBBBBBBD = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB5; };
+		BBBBBBBBBBBBBBBBBBBBBBBE = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB6; };
+		BBBBBBBBBBBBBBBBBBBBBBBF = { isa = PBXBuildFile; fileRef = BBBBBBBBBBBBBBBBBBBBBBB7; };
+		BBBBBBBBBBBBBBBBBBBBBB10 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AnnecyTalk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BBBBBBBBBBBBBBBBBBBBBB11 = { isa = PBXGroup; name = Products; children = (BBBBBBBBBBBBBBBBBBBBBB10,); sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBB12 = { isa = PBXGroup; children = (BBBBBBBBBBBBBBBBBBBBBBB1, BBBBBBBBBBBBBBBBBBBBBBB2, BBBBBBBBBBBBBBBBBBBBBBB3, BBBBBBBBBBBBBBBBBBBBBBB4, BBBBBBBBBBBBBBBBBBBBBBB5, BBBBBBBBBBBBBBBBBBBBBBB6, BBBBBBBBBBBBBBBBBBBBBBB7, BBBBBBBBBBBBBBBBBBBBBBB8, BBBBBBBBBBBBBBBBBBBBBB11,); sourceTree = "<group>"; };
+		BBBBBBBBBBBBBBBBBBBBBB13 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (BBBBBBBBBBBBBBBBBBBBBBB9, BBBBBBBBBBBBBBBBBBBBBBBA,); runOnlyForDeploymentPostprocessing = 0; };
+		BBBBBBBBBBBBBBBBBBBBBB14 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		BBBBBBBBBBBBBBBBBBBBBB15 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (BBBBBBBBBBBBBBBBBBBBBBBB, BBBBBBBBBBBBBBBBBBBBBBBC, BBBBBBBBBBBBBBBBBBBBBBBD, BBBBBBBBBBBBBBBBBBBBBBBE, BBBBBBBBBBBBBBBBBBBBBBBF,); runOnlyForDeploymentPostprocessing = 0; };
+		BBBBBBBBBBBBBBBBBBBBBB16 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; }; name = Debug; };
+		BBBBBBBBBBBBBBBBBBBBBB17 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SWIFT_VERSION = 5.0; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; VALIDATE_PRODUCT = YES; }; name = Release; };
+		BBBBBBBBBBBBBBBBBBBBBB18 = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBB16, BBBBBBBBBBBBBBBBBBBBBB17,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		BBBBBBBBBBBBBBBBBBBBBB19 = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; GENERATE_INFOPLIST_FILE = NO; PRODUCT_BUNDLE_IDENTIFIER = studio.annecy.talk.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; MARKETING_VERSION = 1.0.0; CURRENT_PROJECT_VERSION = 1; CODE_SIGN_STYLE = Automatic;  }; name = Debug; };
+		BBBBBBBBBBBBBBBBBBBBBB1A = { isa = XCBuildConfiguration; buildSettings = { INFOPLIST_FILE = Info.plist; GENERATE_INFOPLIST_FILE = NO; PRODUCT_BUNDLE_IDENTIFIER = studio.annecy.talk.mobile; PRODUCT_NAME = "$(TARGET_NAME)"; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator"; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; MARKETING_VERSION = 1.0.0; CURRENT_PROJECT_VERSION = 1; CODE_SIGN_STYLE = Automatic;  }; name = Release; };
+		BBBBBBBBBBBBBBBBBBBBBB1B = { isa = XCConfigurationList; buildConfigurations = (BBBBBBBBBBBBBBBBBBBBBB19, BBBBBBBBBBBBBBBBBBBBBB1A,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		BBBBBBBBBBBBBBBBBBBBBB1C = { isa = PBXNativeTarget; buildConfigurationList = BBBBBBBBBBBBBBBBBBBBBB1B; buildPhases = (BBBBBBBBBBBBBBBBBBBBBB13, BBBBBBBBBBBBBBBBBBBBBB14, BBBBBBBBBBBBBBBBBBBBBB15,); buildRules = (); dependencies = (); name = AnnecyTalk; productName = AnnecyTalk; productReference = BBBBBBBBBBBBBBBBBBBBBB10; productType = "com.apple.product-type.application"; };
+		BBBBBBBBBBBBBBBBBBBBBB1D = { isa = PBXProject; attributes = { LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = { BBBBBBBBBBBBBBBBBBBBBB1C = { CreatedOnToolsVersion = 15.0; }; }; }; buildConfigurationList = BBBBBBBBBBBBBBBBBBBBBB18; compatibilityVersion = "Xcode 14.0"; developmentRegion = ko; hasScannedForEncodings = 0; knownRegions = (ko, en, Base,); mainGroup = BBBBBBBBBBBBBBBBBBBBBB12; productRefGroup = BBBBBBBBBBBBBBBBBBBBBB11; projectDirPath = ""; projectRoot = ""; targets = (BBBBBBBBBBBBBBBBBBBBBB1C,); };
+	};
+	rootObject = BBBBBBBBBBBBBBBBBBBBBB1D;
+}

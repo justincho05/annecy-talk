@@ -14,5 +14,6 @@ if [[ "${1:-}" == "--fast" ]]; then exit 0; fi
 node tests/ui.mjs
 node tests/features-ui.mjs
 node tests/phone.mjs
+node tests/mobile.mjs
 ANNECY_DOMAIN=talk.example.invalid docker compose --env-file /dev/null config --quiet
 node tests/https.mjs

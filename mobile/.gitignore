@@ -1,0 +1,9 @@
+xcuserdata/
+DerivedData/
+*.xcuserstate
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.apk
+*.ipa
