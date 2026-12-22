@@ -20,15 +20,41 @@ const named = (id) => by(state.members, id) || { name: '알 수 없음' };
 const room = (id) => by(state.rooms, id);
 const message = (id) => by(state.messages, id);
 const topic = (r) => ['chat', 'board'].includes(r?.kind);
-const title = (r) =>
-  r?.kind === 'dm'
+// Only the built-in, unchanged examples have a localized display name.
+const defaultRoomNames = new Map([
+  ['brand', '브랜드 디자인'],
+  ['marketing', '마케팅'],
+  ['project', '웹사이트 리뉴얼'],
+  ['notes', '회의록'],
+  ['mgmt', '운영진'],
+  ['news', '공지사항'],
+]);
+const descriptionFor = (r) => {
+  const builtin = {
+    general: '팀원들과 자유롭게 이야기해 보세요.',
+    news: '팀 전체 공지를 공유합니다.',
+    brand: '캠페인 시안과 디자인 피드백을 나누는 공간',
+  };
+  return r.description && r.description === builtin[r.id] ? tr(r.description) : r.description;
+};
+const title = (r) => {
+  if (
+    r &&
+    !state.prefs.aliases?.[r.id] &&
+    ((r.kind === 'self' && r.name === '나와의 대화') ||
+      (defaultRoomNames.has(r.id) && defaultRoomNames.get(r.id) === r.name) ||
+      (r.id === 'general' && ['일반', '팀 라운지'].includes(r.name)))
+  )
+    return tr(r.name);
+  return r?.kind === 'dm'
     ? r.name ||
-      r.users
-        .filter((id) => id !== state.me)
-        .map((id) => named(id).name)
-        .join(', ') ||
-      '채팅'
+        r.users
+          .filter((id) => id !== state.me)
+          .map((id) => named(id).name)
+          .join(', ') ||
+        tr('채팅')
     : r?.name || '';
+};
 const ball = (r) =>
   r.private && topic(r)
     ? 'LockKeyhole'
@@ -39,7 +65,7 @@ const ball = (r) =>
         : r.kind === 'dm'
           ? 'MessagesSquare'
           : 'Hash';
-const roomLabel = (r) => (r.kind === 'self' ? '나와의 대화' : title(r));
+const roomLabel = (r) => (r.kind === 'self' ? tr('나와의 대화') : title(r));
 const fmt = (time, opts) => new Date(time).toLocaleString(uiLocale, opts);
 const timeOf = (t) => fmt(t, { hour: 'numeric', minute: '2-digit' });
 const dayOf = (t) => fmt(t, { month: 'long', day: 'numeric', weekday: 'short' });
@@ -274,7 +300,7 @@ function roomLine(r) {
         ? avatar(state.me, 26)
         : icon(ball(r), 17);
   return `<button draggable="${topic(r)}" class="room ${r.id === current ? 'selected' : ''} ${n ? 'bold' : ''} ${topic(r) ? '' : 'person'}" ${action('room', r.id)} title="${h(title(r))}">
-  ${face}<span class="cut">${h(title(r))}</span>${state.prefs.unreadRooms?.includes(r.id) ? '<small class="blue">●</small>' : ''}${drafts[r.id] && r.id !== current ? '<small>초안</small>' : ''}${muted ? icon('BellOff', 14) : ''}${n ? `<b class="count ${muted ? 'quiet' : ''}">${n}</b>` : ''}</button>`;
+  ${face}<span class="cut">${h(title(r))}</span>${state.prefs.unreadRooms?.includes(r.id) ? '<small class="blue">●</small>' : ''}${drafts[r.id] && r.id !== current ? '<small>' + h(tr('초안')) + '</small>' : ''}${muted ? icon('BellOff', 14) : ''}${n ? `<b class="count ${muted ? 'quiet' : ''}">${n}</b>` : ''}</button>`;
 }
 function group(id, name, rooms, add = '', folder = false) {
   const closed = folded.has(id);
@@ -455,7 +481,7 @@ function feed(r) {
     return blank(
       ball(r),
       title(r),
-      r.description ||
+      descriptionFor(r) ||
         (r.kind === 'self'
           ? '메모와 파일을 나만 볼 수 있게 보관하세요.'
           : isBoard(r)
@@ -483,7 +509,7 @@ function composer(r) {
     <div class="toolbar">${btn('composeMore', 'Plus', '추가 기능', '', 'plus', 19)}
     ${btn('attach', 'Paperclip', '파일 첨부', '', '', 19)}${btn('emoji', 'Smile', '이모지', '', '', 19)}${btn('mention', 'AtSign', '멤버 언급', '', '', 19)}${btn('formatting', 'Type', '텍스트 서식', '', '', 19)}
     <i class="divider"></i>${btn('newTask', 'SquareCheckBig', '할 일 등록', '', '', 18)}${btn('schedule', 'CalendarClock', '예약 전송', '', '', 19)}
-    ${(nativeTalk?.capture || (window.annecyWindows && navigator.mediaDevices?.getDisplayMedia)) ? btn('capture', 'ScanLine', '영역 캡처', 'image', 'captureBtn', 18) + btn('capture', 'Video', '화면 녹화 · 최대 30초', 'video', 'captureBtn', 19) : ''}
+    ${nativeTalk?.capture || (window.annecyWindows && navigator.mediaDevices?.getDisplayMedia) ? btn('capture', 'ScanLine', '영역 캡처', 'image', 'captureBtn', 18) + btn('capture', 'Video', '화면 녹화 · 최대 30초', 'video', 'captureBtn', 19) : ''}
     <span class="spacer"></span><small>${state.prefs.enter ? '⌘ + Enter ' + tr('전송') : 'Shift + Enter ' + tr('줄바꿈')}</small><button class="send" title="전송" aria-label="전송" ${action('send')}>${icon('SendHorizontal', 18)}</button></div>
     </div></div>`;
 }
@@ -530,7 +556,7 @@ function panelHTML() {
     body = Plus.split();
     footer = Plus.splitBox();
   } else if (panel === 'info') {
-    body = `<div class="info"><h3>${h(title(r))}</h3><p>${h(r.description || '')}</p><small>${r.private ? '비공개' : '공개'} · ${r.kind === 'board' ? '보드 보기' : '채팅 보기'}</small></div>
+    body = `<div class="info"><h3>${h(title(r))}</h3><p>${h(descriptionFor(r) || '')}</p><small>${r.private ? '비공개' : '공개'} · ${r.kind === 'board' ? '보드 보기' : '채팅 보기'}</small></div>
       ${roomMenu(r)}<hr><h4>참여 멤버 ${r.users.length}${uiLocale === 'ko' ? '명' : ''}</h4>${r.users.map((id) => memberRow(named(id))).join('')}`;
   } else if (panel === 'thread') {
     const parent = message(thread);
@@ -741,8 +767,10 @@ function calendarHTML() {
         : `<button class="${day === activeDate ? 'active' : ''} ${day === ymd(Date.now()) ? 'today' : ''} ${items.some((e) => ymd(e.time) === day) ? 'has' : ''}" ${action('date', day)}>${i}</button>`;
   }
   const events = items.filter((e) => ymd(e.time) === activeDate);
-  return `<div class="month">${btn('month', 'ChevronLeft', '이전 달', '-1')}<b>${year}년 ${month + 1}월</b>${btn('month', 'ChevronRight', '다음 달', '1')}</div>
-    <div class="calendar">${[...'일월화수목금토'].map((d) => `<small>${d}</small>`).join('')}${grid}</div>
+  return `<div class="month">${btn('month', 'ChevronLeft', '이전 달', '-1')}<b>${new Date(year, month, 1).toLocaleDateString(uiLocale, { year: 'numeric', month: 'long' })}</b>${btn('month', 'ChevronRight', '다음 달', '1')}</div>
+    <div class="calendar">${weekdays()
+      .map((d) => `<small>${d}</small>`)
+      .join('')}${grid}</div>
     <div class="calhead"><b>${dayOf(base)}</b>${cta('newEvent', '일정 추가', '', 'subtle')}</div>
     ${events.map((e) => `<div class="result" draggable="${!!(!e.task && e.author === state.me && !e.repeat)}" data-event="${e.id}"> <small>${h(Plus.calendarName(e))} · ${e.task ? '할 일' : timeOf(e.time)}</small><h3>${h(e.title)}</h3>${e.task ? extras(e) : `<p>${h(e.note)}</p>${cta('meeting', '일정 상세', e.id, 'subtle')}${e.author === state.me ? cta('removeEvent', '일정 삭제', e.id, 'subtle') : ''}`}</div>`).join('') || blank('Calendar', '일정이 없습니다.')}`;
 }
@@ -1032,7 +1060,8 @@ function report(err) {
   toast(err.message === 'Failed to fetch' ? '연결이 끊겼습니다. 잠시 후 다시 시도하세요.' : err.message);
 }
 function markRead() {
-  if (matchMedia('(max-width: 760px)').matches && (document.body.classList.contains('show-side') || panel)) return;
+  if (matchMedia('(max-width: 760px)').matches && (document.body.classList.contains('show-side') || panel))
+    return;
   if (!document.hidden && currentRoom() && unread(currentRoom())) {
     const time = lastTime(current),
       board = isBoard(currentRoom()),
@@ -1623,8 +1652,11 @@ async function act(el) {
     case 'attach':
       pop(
         el,
-        line('upload', 'Paperclip', matchMedia('(max-width: 760px)').matches ? '이 기기에서 첨부' : '이 컴퓨터에서 첨부') +
-          line('panel', 'FolderOpen', '내 드라이브', 'drive'),
+        line(
+          'upload',
+          'Paperclip',
+          matchMedia('(max-width: 760px)').matches ? '이 기기에서 첨부' : '이 컴퓨터에서 첨부',
+        ) + line('panel', 'FolderOpen', '내 드라이브', 'drive'),
       );
       return;
     case 'upload':
@@ -2055,7 +2087,10 @@ window.addEventListener('pagehide', () => {
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (state) markRead();
+  if (state) {
+    markRead();
+    observeTranslations();
+  }
 });
 // Scanning in an existing browser tab can change just the URL fragment.
 window.addEventListener('hashchange', () => {

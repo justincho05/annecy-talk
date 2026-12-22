@@ -92,6 +92,10 @@ const equivalents = {
   '이름을 입력하세요': '이름',
   '전체 팀원': '전체 직원',
 };
+function weekdays() {
+  const day = new Intl.DateTimeFormat(uiLocale, { weekday: 'short' });
+  return Array.from({ length: 7 }, (_, i) => day.format(new Date(2023, 0, 1 + i)));
+}
 function tr(s) {
   if (uiLocale === 'ko') return s;
   if (!Object.hasOwn(dictionary, s)) {
@@ -101,6 +105,13 @@ function tr(s) {
     if (team) return tr('해외영업') + ' ' + team[1];
     const count = s.match(/^(\d+)명$/);
     if (count && dictionary['{0}명']) return dictionary['{0}명'].replace('{0}', count[1]);
+    const number = s.match(/^(.*?)(\d+)(명|개|건)?$/);
+    if (number && number[1].trim()) {
+      const label = number[1].trim();
+      if (Object.hasOwn(dictionary, label) || Object.hasOwn(equivalents, label))
+        return tr(label) + ' ' + number[2];
+    }
+    if (s.includes(' · ')) return s.split(' · ').map(tr).join(' · ');
   }
   const value = Object.hasOwn(dictionary, s) ? dictionary[s] : dictionary[equivalents[s]];
   return typeof value === 'string' ? value.replace('{0}', '') : s;
@@ -113,6 +124,7 @@ function translateNode(node) {
     if (
       !v ||
       !el ||
+      el.closest('select[name=language]') ||
       el.closest(
         '.noTranslate,.staffLink,.profile p,.destination,.info h3,.info p,.chip,.msgtext,.translation,.excerpt,.org .staffLink,.roomtitle,.filetile,.teamrow .staffLink,#tree summary,.aiResult,.msgbody h3,.profile h2,.teamname,.check .avatar,.meta button,.ballots,.noteRow,textarea,[data-do="room"],[data-do="user"],.pinned .cut,.poll button span,[data-filtername]',
       )
@@ -146,9 +158,12 @@ async function setLanguage(code) {
     uiLocale = code;
     document.documentElement.lang = code;
     document.documentElement.classList.toggle('rtlText', code === 'ar');
+    const desktop = window.annecyWindows || window.webkit?.messageHandlers;
+    desktop?.locale?.postMessage(code);
     if (state) render();
     translateNode($('#overlay'));
   } catch {
+    if (code !== languageTarget) return;
     languageTarget = uiLocale;
     toast('언어 파일을 불러올 수 없습니다.');
   }
@@ -163,6 +178,7 @@ let translating = false;
 function translatingRoom() {
   return (
     !!state?.ai?.chat &&
+    !state.prefs.translationOff &&
     ((state.prefs.auto && state.prefs.provider === state.ai.chat) ||
       (state.ai.localChat && currentRoom()?.translate))
   );
@@ -176,15 +192,16 @@ function translated(m) {
   return `<div class="translation"><p>${h(value)}</p>${cta('originalText', tr(expanded.has(key) ? '원문 닫기' : '원문 보기'), m.id, 'subtle')}</div>`;
 }
 const translationObserver = new IntersectionObserver((items) => {
-  for (const e of items) if (e.isIntersecting) waiting.add(e.target.dataset.source);
+  for (const e of items) if (e.isIntersecting && e.target.isConnected) waiting.add(e.target.dataset.source);
   if (waiting.size) void processTranslations();
 });
 function observeTranslations() {
   translationObserver.disconnect();
+  waiting.clear();
   if (!translatingRoom() || document.hidden) return;
   document.querySelectorAll('article.message').forEach((el) => {
     const m = message(el.id.replace(/^(msg|detail)-/, ''));
-    if (!m || m.deleted || !(m.text || m.title)) return;
+    if (!m || m.deleted || m.noticeOnly || m.room !== current || !(m.text || m.title)) return;
     const key = textKey(m);
     el.dataset.source = m.id;
     if (el.querySelector('.translation') && !expanded.has(key)) el.classList.add('translated');
@@ -192,7 +209,7 @@ function observeTranslations() {
   });
 }
 async function processTranslations() {
-  if (translating || !waiting.size || !translatingRoom()) return;
+  if (translating || !waiting.size || document.hidden || !translatingRoom()) return;
   const batch = [];
   let length = 0;
   for (const id of [...waiting]) {
@@ -213,13 +230,18 @@ async function processTranslations() {
   if (!batch.length) return;
   translating = true;
   const progress = [];
+  // A reply can arrive after a language switch, edit, deletion or account change.
+  const stillCurrent = (id, key) => {
+    const m = state && message(id);
+    return m && !m.deleted && m.room === current && translatingRoom() && textKey(m) === key;
+  };
   for (const [id] of batch)
     for (const prefix of ['msg-', 'detail-']) {
       const body = document.getElementById(prefix + id)?.querySelector('.msgbody');
       if (!body) continue;
       const info = document.createElement('small');
       info.className = 'modelProgress';
-      info.textContent = tr('자동 번역') + ' · ' + tr('불러오는 중…');
+      info.textContent = tr('번역 중…');
       body.append(info);
       progress.push(info);
     }
@@ -227,16 +249,22 @@ async function processTranslations() {
     const res = await api('/ai', {
       kind: 'translate',
       room: current,
+      language: state.prefs.language,
       ids: batch.map((x) => x[0]),
       provider: state.ai.chat,
     });
-    for (const [id, key] of batch) textCache.set(key, res.items.find((x) => x.id === id)?.text || '');
+    for (const [id, key] of batch) {
+      if (!stillCurrent(id, key)) continue;
+      const value = res.items.find((x) => x.id === id)?.text;
+      if (value?.trim()) textCache.set(key, value);
+      else failed.add(key);
+    }
   } catch {
-    for (const [, key] of batch) failed.add(key);
+    for (const [id, key] of batch) if (stillCurrent(id, key)) failed.add(key);
   } finally {
     progress.forEach((node) => node.remove());
     translating = false;
-    if (!composing) render();
+    if (state && !composing) render();
     if (waiting.size) setTimeout(processTranslations, 500);
   }
 }
@@ -261,10 +289,14 @@ function languageMenu() {
   modal(
     '언어 및 번역',
     pick('내 언어', 'language', Object.entries(languages), state.prefs.language) +
-      `<label class="check"><input name="auto" type="checkbox" ${state.prefs.auto && state.prefs.provider === state.ai.chat ? 'checked' : ''} ${state.ai.chat ? '' : 'disabled'}>자동 번역</label><p>${state.ai.localChat ? '<b>' + h(tr('로컬 번역')) + '</b> · Qwen3<br>' + h(tr('표시 중인 대화와 댓글만 번역합니다.')) : state.ai.chat ? '자동 번역을 켜면 화면에 보이는 대화와 댓글의 텍스트를 ' + h(state.ai.chat) + '에 전송합니다.' : '메뉴는 모델 없이 전환됩니다. 메시지 번역은 관리자가 모델을 연결해야 합니다.'}</p>`,
+      `<label class="check"><input name="auto" type="checkbox" ${state.prefs.auto && state.prefs.provider === state.ai.chat ? 'checked' : ''} ${state.ai.chat ? '' : 'disabled'}>자동 번역</label><p>${state.ai.localChat ? '<b>' + h(tr('로컬 번역')) + '</b> · Qwen3<br>' + h(tr('표시 중인 대화와 댓글만 번역합니다.')) : state.ai.chat ? h(tr('자동 번역을 켜면 표시된 메시지와 댓글을 선택한 번역 서비스로 전송합니다.')) + ' · ' + h(state.ai.chat) : '메뉴는 모델 없이 전환됩니다. 메시지 번역은 관리자가 모델을 연결해야 합니다.'}</p>`,
     '저장',
     'language',
   );
+  const { language, auto } = $('#dialog').elements;
+  language.onchange = () => {
+    if (!auto.disabled) auto.checked = true;
+  };
 }
 function summaryMenu() {
   const today = ymd(Date.now()),
@@ -296,7 +328,7 @@ function summaryMenu() {
             'external',
             state.ai.localChat
               ? h(tr('AI 요약')) + ' · Qwen3'
-              : 'AI 요약 · 작성자와 원문을 ' + h(state.ai.chat) + '에 전송',
+              : h(tr('AI 요약 · 작성자와 원문을')) + ' ' + h(state.ai.chat) + ' ' + h(tr('에 전송')),
             false,
           )
         : '<small>기본 요약 · 이 서버에서 주요 문장을 분류합니다.</small>') +
@@ -333,7 +365,7 @@ async function summarize(offset) {
 function webMenu() {
   modal(
     'AI 검색',
-    `<p>${state.ai.localSearch ? '<b>Qwen3 · Wikipedia · Google News</b><br>' + h(tr('검색어만 외부 검색 서비스에 전송합니다.')) + ' ' + h(tr('회사 대화는 공유하지 않습니다.')) : state.ai.web ? '질문과 이 창의 최근 대화를 ' + h(state.ai.web) + '에 전송합니다. 회사 채팅은 자동으로 읽지 않습니다.' : '웹 검색 제공자가 연결되지 않았습니다. 관리자에게 연결 설정을 요청하세요.'}</p><div id="answerList"></div><small id="searchBusy" role="status"></small>` +
+    `<p>${state.ai.localSearch ? '<b>Qwen3 · Wikipedia · Google News</b><br>' + h(tr('검색어만 외부 검색 서비스에 전송합니다.')) + ' ' + h(tr('회사 대화는 공유하지 않습니다.')) : state.ai.web ? h(tr('질문과 이 창의 최근 대화를')) + ' ' + h(state.ai.web) + ' ' + h(tr('에 전송합니다. 회사 채팅은 자동으로 읽지 않습니다.')) : '웹 검색 제공자가 연결되지 않았습니다. 관리자에게 연결 설정을 요청하세요.'}</p><div id="answerList"></div><small id="searchBusy" role="status"></small>` +
       (state.ai.web
         ? area('질문이나 링크를 입력하세요', 'question') + cta('newSearch', '새 대화', '', 'subtle')
         : ''),
@@ -416,7 +448,9 @@ async function assistantAction(a, id, el) {
 }
 async function assistantSubmit(kind, form, b) {
   if (kind === 'language') {
-    await change('language', { language: b.language, auto: !!b.auto, provider: state.ai.chat });
+    const choice = { language: b.language };
+    if (state.ai.chat) Object.assign(choice, { auto: !!b.auto, provider: state.ai.chat });
+    await change('language', choice);
     closeModal();
     return true;
   }

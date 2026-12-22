@@ -3,7 +3,24 @@ import assert from 'node:assert/strict';
 const root = new URL('../app/public/locales/', import.meta.url);
 const codes = readdirSync(root).filter((f) => f.endsWith('.json'));
 assert.equal(codes.length, 23);
+const expected = Object.keys(JSON.parse(readFileSync(new URL('ko.json', root)))).sort();
 const labels = [
+  '언어 및 번역',
+  '내 언어',
+  '자동 번역',
+  '원문 보기',
+  '원문 닫기',
+  '번역 다시 시도',
+  '개인 설정 및 부재중',
+  '보안 및 기기 관리',
+  '관리자 메뉴',
+  '튜토리얼 및 문의',
+  '다크 모드',
+  '자동 잠금',
+  '사용 현황',
+  '감사 기록',
+  '팀 주소 변경',
+  '화면 공유',
   '대표이사',
   '실장',
   '경영지원팀',
@@ -107,7 +124,8 @@ const labels = [
 ];
 for (const file of codes) {
   const d = JSON.parse(readFileSync(new URL(file, root)));
-  for (const k of labels) {
+  assert.deepEqual(Object.keys(d).sort(), expected, file);
+  for (const k of [...expected, ...labels]) {
     const key = file + ' · ' + k;
     assert(d[k]?.trim() && !/[<>]/.test(d[k]), key);
     if (file !== 'ko.json') assert(!/[가-힣]/.test(d[k]), key);
@@ -117,6 +135,6 @@ console.log(
   'PASS',
   codes.length,
   'locales ×',
-  labels.length,
+  expected.length,
   'organization, AI, permissions and settings labels',
 );

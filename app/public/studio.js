@@ -115,7 +115,9 @@ const ScreenShare = (() => {
     if (token || native) throw Error('현재 공유를 먼저 종료하세요.');
     const id = current;
     if (
-      !window.confirm(roomLabel(room(id)) + ' 참여자에게 선택한 화면을 공유할까요? 민감한 창은 닫아 주세요.')
+      !window.confirm(
+        roomLabel(room(id)) + ' ' + tr('참여자에게 선택한 화면을 공유할까요? 민감한 창은 닫아 주세요.'),
+      )
     )
       return;
     const bridge = window.webkit?.messageHandlers?.windowShare;

@@ -1,3 +1,4 @@
+import { configureTranslation } from './translation.mjs';
 import { isAdmin, manages } from './policy.mjs';
 import { randomBytes, createHash } from 'node:crypto';
 const unique = () => randomBytes(16).toString('hex');
@@ -155,7 +156,7 @@ export function incremental(result, s, token) {
   if (cursors.size > 128) cursors.delete(cursors.keys().next().value);
   return result;
 }
-export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str, readFiles, member }) {
+export function workspaceAction({ ai, t, me, p, b, msg, getRoom, message, check, str, readFiles, member }) {
   const now = Date.now();
   function invite(r, id) {
     check(
@@ -322,11 +323,10 @@ export function workspaceAction({ t, me, p, b, msg, getRoom, message, check, str
     }
     case 'language':
       check(
-        /^(ko|en|vi|ru|fr|pl|ja|zh-CN|zh-TW|es|de|pt|th|id|uk|ar|it|tr|mn|uz|ne|hi|tl)$/.test(b.language),
+        typeof b.language === 'string' &&
+          /^(ko|en|vi|ru|fr|pl|ja|zh-CN|zh-TW|es|de|pt|th|id|uk|ar|it|tr|mn|uz|ne|hi|tl)$/.test(b.language),
       );
-      p.language = b.language;
-      p.auto = !!b.auto;
-      p.provider = p.auto ? str(b.provider, 256) : '';
+      configureTranslation(p, ai, b);
       break;
     default:
       check(false, '알 수 없는 요청입니다.', 400);

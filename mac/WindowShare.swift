@@ -59,32 +59,33 @@ final class WindowShare {
     private var activeUntil = Date.distantPast
     private var choosing = false
     func end() { selected = nil; activeUntil = .distantPast }
-    func handle(_ op: String, window: NSWindow, reply: @escaping (Any?,String?)->Void) {
+    func handle(_ op: String, window: NSWindow, labels: [String: String] = [:], reply: @escaping (Any?,String?)->Void) {
+        func localized(_ key: String) -> String { labels[key] ?? key }
         if op == "stop" {end();reply("",nil);return}
         if op == "read" {
             guard Date() < activeUntil, let target = selected, window.isVisible, !window.isMiniaturized,
                   let bytes = target.frame(), bytes.count <= 2000000 else {
-                end(); reply(nil,"공유 창을 더 이상 볼 수 없습니다.");return
+                end(); reply(nil,localized("공유 창을 더 이상 볼 수 없습니다."));return
             }
             activeUntil = Date().addingTimeInterval(10)
             reply(bytes.base64EncodedString(),nil);return
         }
-        guard op == "choose", !choosing, NSApp.isActive, window.isKeyWindow else {reply(nil,"창을 선택할 수 없습니다.");return}
+        guard op == "choose", !choosing, NSApp.isActive, window.isKeyWindow else {reply(nil,localized("창을 선택할 수 없습니다."));return}
         end()
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {reply("browser",nil);return}
         let rows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] ?? []
         let targets = rows.compactMap(Target.read).filter { $0.pid != ProcessInfo.processInfo.processIdentifier }
         if targets.isEmpty {reply("browser",nil);return}
         let picker = NSPopUpButton(frame:NSRect(x:0,y:0,width:355,height:30),pullsDown:false)
-        picker.addItem(withTitle:"공유할 창을 선택하세요")
+        picker.addItem(withTitle:localized("공유할 창을 선택하세요"))
         for (i,target) in targets.enumerated() {picker.addItem(withTitle:"\(i+1). \(target.name)")}
         let alert = NSAlert()
-        alert.messageText = "한 개의 창 공유"
-        alert.informativeText = "선택한 창의 내용이 대화방에 실시간으로 전송됩니다. 창을 닫거나 최소화하면 공유가 끝납니다. 소리는 공유되지 않습니다."
+        alert.messageText = localized("한 개의 창 공유")
+        alert.informativeText = localized("선택한 창의 내용이 대화방에 실시간으로 전송됩니다. 창을 닫거나 최소화하면 공유가 끝납니다. 소리는 공유되지 않습니다.")
         alert.accessoryView = picker
-        alert.addButton(withTitle:"선택한 창 공유")
-        alert.addButton(withTitle:"취소")
-        alert.addButton(withTitle:"브라우저로 선택")
+        alert.addButton(withTitle:localized("선택한 창 공유"))
+        alert.addButton(withTitle:localized("취소"))
+        alert.addButton(withTitle:localized("브라우저로 선택"))
         choosing = true
         alert.beginSheetModal(for:window) { [weak self] result in
             self?.choosing = false

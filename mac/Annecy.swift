@@ -57,6 +57,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         window.delegate = self
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "notify")
+        config.userContentController.add(self, name: "locale")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "testNotice")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "capture")
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "phoneQR")
@@ -72,26 +73,29 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         launchServer()
     }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
-    func setupMenu() {
+    private var menuLabels = [String: String]()
+    private func title(_ key: String) -> String { menuLabels[key] ?? key }
+    func setupMenu(_ labels: [String: String] = [:]) {
+        menuLabels = labels
         let bar = NSMenu()
         let appItem = bar.addItem(withTitle: "Annecy Talk", action: nil, keyEquivalent: "")
         let app = NSMenu()
-        app.addItem(withTitle: "Annecy Talk 정보", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: title("Annecy Talk 정보"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
-        app.addItem(withTitle: "Annecy Talk 가리기", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        app.addItem(withTitle: "Annecy Talk 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        app.addItem(withTitle: title("Annecy Talk 가리기"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: title("Annecy Talk 종료"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = app
-        let editItem = bar.addItem(withTitle: "편집", action: nil, keyEquivalent: "")
-        let edit = NSMenu(title: "편집")
+        let editItem = bar.addItem(withTitle: title("편집"), action: nil, keyEquivalent: "")
+        let edit = NSMenu(title: title("편집"))
         for (label, selector, key) in [("실행 취소","undo:","z"),("실행 복귀","redo:","Z"),("오려두기","cut:","x"),("복사","copy:","c"),("붙여넣기","paste:","v"),("모두 선택","selectAll:","a")] {
-            edit.addItem(withTitle: label, action: Selector(selector), keyEquivalent: key)
+            edit.addItem(withTitle: title(label), action: Selector(selector), keyEquivalent: key)
         }
         editItem.submenu = edit
-        let winItem = bar.addItem(withTitle: "윈도우", action: nil, keyEquivalent: "")
-        let win = NSMenu(title: "윈도우")
-        win.addItem(withTitle: "최소화", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        win.addItem(withTitle: "닫기", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        win.addItem(withTitle: "새로 고침", action: #selector(reloadPage), keyEquivalent: "r").target = self
+        let winItem = bar.addItem(withTitle: title("윈도우"), action: nil, keyEquivalent: "")
+        let win = NSMenu(title: title("윈도우"))
+        win.addItem(withTitle: title("최소화"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        win.addItem(withTitle: title("닫기"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        win.addItem(withTitle: title("새로 고침"), action: #selector(reloadPage), keyEquivalent: "r").target = self
         winItem.submenu = win
         NSApp.windowsMenu = win
         NSApp.mainMenu = bar
@@ -169,8 +173,8 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         guard frame.isMainFrame else { completionHandler(false); return }
         let alert = NSAlert()
         alert.messageText = message
-        alert.addButton(withTitle: "확인")
-        alert.addButton(withTitle: "취소")
+        alert.addButton(withTitle: title("확인"))
+        alert.addButton(withTitle: title("취소"))
         alert.beginSheetModal(for: window) { completionHandler($0 == .alertFirstButtonReturn) }
     }
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?)->Void) {
@@ -222,7 +226,7 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
                   message.frameInfo.securityOrigin.port == origin?.port, let op = message.body as? String else {
                 replyHandler(nil, "Unavailable"); return
             }
-            share.handle(op,window:window,reply:replyHandler)
+            share.handle(op,window:window,labels:menuLabels,reply:replyHandler)
             return
         }
         if message.name == "startup" {
@@ -296,6 +300,17 @@ final class TalkApp: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNaviga
         do { try process.run() } catch { capture = nil;replyHandler(nil, error.localizedDescription) }
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "locale", message.frameInfo.isMainFrame,
+           message.frameInfo.securityOrigin.host == "127.0.0.1",
+           message.frameInfo.securityOrigin.port == origin?.port,
+           let code = message.body as? String,
+           code.range(of: #"^([a-z]{2}|zh-CN|zh-TW)$"#, options: .regularExpression) != nil,
+           let url = Bundle.main.url(forResource: code, withExtension: "json", subdirectory: "v30/app/public/locales"),
+           let data = try? Data(contentsOf: url),
+           let labels = try? JSONDecoder().decode([String: String].self, from: data) {
+            setupMenu(labels)
+            return
+        }
         guard message.name == "notify", message.frameInfo.isMainFrame,
               message.frameInfo.securityOrigin.host == "127.0.0.1", message.frameInfo.securityOrigin.port == origin?.port,
               let data = message.body as? [String:Any], let body = data["text"] as? String else {return}

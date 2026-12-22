@@ -214,13 +214,34 @@ export const obj = (properties) => ({
   additionalProperties: false,
 });
 export const string = { type: 'string' };
+// Korean weekdays and their numbering vary between locales. Give the model
+// the actual calendar terms, never employee text, in the system instruction.
+const koreanDays = Array.from('일월화수목금토', (c) => c + '요일');
+const dayNames = (code) => {
+  const formatter = new Intl.DateTimeFormat(code, { timeZone: 'UTC', weekday: 'long' });
+  return koreanDays.map((_, i) => formatter.format(Date.UTC(2023, 0, i + 1)));
+};
+const englishDays = dayNames('en');
+export function calendarTerms(inputs, code) {
+  const days = dayNames(code);
+  return koreanDays
+    .flatMap((day, i) =>
+      inputs.some((s) => s.includes(day) || s.includes(englishDays[i]))
+        ? [day + ' = ' + englishDays[i] + ' = ' + days[i]]
+        : [],
+    )
+    .join(', ');
+}
 export async function localTranslate(data, language, check) {
   const rows = [];
   for (const item of data) {
     // Split at a natural boundary and preserve line breaks; never truncate a long post.
     const parts = item.text.split(/(\r?\n)/);
     for (let i = 0; i < parts.length; i++) {
-      if (!parts[i].trim()) continue;
+      // Do not mix already Korean lines with a foreign message in a Korean
+      // translation batch. The model can copy the entire mixed batch verbatim.
+      const letters = parts[i].replace(/[^\p{L}]/gu, '');
+      if (!letters || (language === 'ko' && /^\p{Script=Hangul}+$/u.test(letters))) continue;
       let left = parts[i];
       const chunks = [];
       while (left) {
@@ -233,7 +254,14 @@ export async function localTranslate(data, language, check) {
         chunks.push(left.slice(0, end));
         left = left.slice(end);
       }
-      for (let j = 0; j < chunks.length; j++) rows.push({ chunks, j });
+      for (let j = 0; j < chunks.length; j++) {
+        const script = /\p{Script=Hangul}/u.test(chunks[j])
+          ? 'ko'
+          : /[a-z]/i.test(chunks[j])
+            ? 'latin'
+            : 'other';
+        rows.push({ chunks, j, script });
+      }
       parts[i] = chunks;
     }
     item.parts = parts;
@@ -241,18 +269,43 @@ export async function localTranslate(data, language, check) {
   for (let i = 0; i < rows.length; ) {
     const batch = [];
     let length = 0;
-    while (i < rows.length && batch.length < 8 && length + rows[i].chunks[rows[i].j].length <= 1200) {
+    while (
+      i < rows.length &&
+      batch.length < 8 &&
+      (!batch.length || rows[i].script === batch[0].script) &&
+      length + rows[i].chunks[rows[i].j].length <= 1200
+    ) {
       const r = rows[i++];
       length += r.chunks[r.j].length;
       batch.push(r);
     }
     const inputs = batch.map((r) => r.chunks[r.j]);
+    const terms = calendarTerms(inputs, language);
+    const instruction =
+      language === 'mn' && batch[0].script === 'ko'
+        ? 'Солонгос хэлнээс монгол хэл рүү орчуулна уу.  Use this Mongolian glossary if relevant: 회의 = хурал, 시작 = эхлэх, 종료 = дуусах, 오후 = үдээс хойш, 오전 = өглөө. '
+        : 'Translate each input message into ' +
+          languageNames[language] +
+          (language === 'ko'
+            ? '. Translate foreign text to Korean, including every English sentence'
+            : '. This is workplace chat. Use professional business vocabulary. 회의 means business meeting') +
+          ({
+            pl: ' (spotkanie or zebranie)',
+            vi: ' (cuộc họp)',
+            de: ' (die Besprechung)',
+            tl: ' (pulong)',
+            uz: ' (yig‘ilish)',
+            mn: ' (хурал)',
+            uk: ' (нарада)',
+            ne: ' (बैठक)',
+            hi: ' (बैठक)',
+            id: ' (rapat)',
+            tr: ' (toplantı)',
+          }[language] || '');
     const result = await infer(
-      'Translate each input message into ' +
-        languageNames[language] +
-        '. This is workplace chat. Use professional business vocabulary. 회의 means business meeting' +
-        (language === 'pl' ? ' (spotkanie or zebranie)' : language === 'vi' ? ' (cuộc họp)' : '') +
-        '. Preserve names, numbers, URLs, and formatting. Leave text already in this language unchanged. Output one translation per input, in order, as {"items":["..."]}.',
+      instruction +
+        (terms ? '. Use these exact weekday equivalents where relevant: ' + terms : '') +
+        '. Preserve dates, times, names, numbers, URLs, and formatting. Leave text already in this language unchanged. Output one translation per input, in order, as {"items":["..."]}.',
       inputs,
       obj({ items: { type: 'array', minItems: batch.length, maxItems: batch.length, items: string } }),
       check,

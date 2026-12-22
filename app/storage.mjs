@@ -1,3 +1,4 @@
+import { configureTranslation } from './translation.mjs';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { mkdirSync, renameSync, readdirSync, unlinkSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,7 +79,7 @@ export function appVersion(root) {
   const running = digest();
   return () => ({ running, changed: running !== digest() });
 }
-export function preferences(t) {
+export function preferences(t, ai = {}) {
   t.notes ??= [];
   t.invitations ??= [];
   for (const r of t.rooms) {
@@ -94,6 +95,7 @@ export function preferences(t) {
     p.seen ??= [];
     p.modes ??= {};
     p.language ??= 'ko';
+    configureTranslation(p, ai);
     p.quiet ??= 0;
   }
 }

@@ -164,8 +164,12 @@ try {
   const summary = await b.request('/ai', query);
   assert.equal(summary.count, 3);
   assert.equal((await c.request('/ai', query)).count, 0);
+  await b.act('language', { language: 'en' });
+  assert.equal((await b.get()).prefs.auto, false); // no implicit consent for external services
+  assert.equal((await a.get()).prefs.language, 'ko');
   await b.act('language', { language: 'en', auto: true, provider: new URL(provider).host });
   const aiHost = new URL(provider).host;
+  await b.request('/ai', { room, kind: 'translate', ids: [id], provider: aiHost, language: 'ja' }, 409);
   const tx = await b.request('/ai', { room, kind: 'translate', ids: [id], provider: aiHost });
   assert.equal(tx.items[0].text, 'Test translation');
   assert.equal((await b.request('/ai', { ...query, provider: aiHost })).items[0].text, 'Test summary');

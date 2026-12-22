@@ -451,8 +451,25 @@ async function init() {
     },
     true,
   );
-  const team = { label: '팀 서버 연결…', accelerator: 'Ctrl+Shift+O', click: chooseServer };
-  const quit = { label: '완전히 종료', accelerator: 'Ctrl+Q', click: () => app.quit() };
+  tray = new Tray(icon);
+  desktopMenus({});
+  handle('locale', (code) => {
+    if (typeof code !== 'string' || !/^(?:[a-z]{2}|zh-CN|zh-TW)$/.test(code)) return;
+    try {
+      const file = join(resources, 'server/public/locales', code + '.json');
+      desktopMenus(JSON.parse(readFileSync(file, 'utf8')));
+    } catch {
+      desktopMenus({});
+    }
+  });
+  tray.on('click', restore);
+  await openTeam();
+}
+
+function desktopMenus(labels) {
+  const title = (key) => labels[key] || key;
+  const team = { label: title('팀 서버 연결…'), accelerator: 'Ctrl+Shift+O', click: chooseServer };
+  const quit = { label: title('완전히 종료'), accelerator: 'Ctrl+Q', click: () => app.quit() };
   const divider = { type: 'separator' };
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
@@ -461,39 +478,40 @@ async function init() {
         submenu: [
           team,
           divider,
-          { label: '알림 영역으로 숨기기', accelerator: 'Ctrl+W', click: () => win?.hide() },
+          { label: title('알림 영역으로 숨기기'), accelerator: 'Ctrl+W', click: () => win?.hide() },
           quit,
         ],
       },
       {
-        label: '편집',
+        label: title('편집'),
         submenu: ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].map((role, i) => ({
           role,
-          label: ['실행 취소', '다시 실행', '잘라내기', '복사', '붙여넣기', '모두 선택'][i],
+          label: title(['실행 취소', '다시 실행', '잘라내기', '복사', '붙여넣기', '모두 선택'][i]),
         })),
       },
       {
-        label: '보기',
+        label: title('보기'),
         submenu: [
-          { role: 'reload', label: '새로 고침', accelerator: 'Ctrl+R' },
-          { role: 'zoomIn', label: '확대' },
-          { role: 'zoomOut', label: '축소' },
-          { role: 'resetZoom', label: '기본 크기' },
-          { role: 'togglefullscreen', label: '전체 화면' },
+          { role: 'reload', label: title('새로 고침'), accelerator: 'Ctrl+R' },
+          { role: 'zoomIn', label: title('확대') },
+          { role: 'zoomOut', label: title('축소') },
+          { role: 'resetZoom', label: title('기본 크기') },
+          { role: 'togglefullscreen', label: title('전체 화면') },
         ],
       },
       {
-        label: '도움말',
+        label: title('도움말'),
         submenu: [
           {
-            label: '로컬 AI 설치…',
+            label: title('로컬 AI 설치…'),
             enabled: win32,
             click: async () => {
               const { response } = await dialog.showMessageBox(win, {
-                message: '이 PC에 로컬 AI를 설치할까요?',
-                detail:
+                message: title('이 PC에 로컬 AI를 설치할까요?'),
+                detail: title(
                   'GitHub와 Hugging Face에서 llama.cpp와 Qwen3 모델을 내려받습니다. 약 2.5GB가 필요합니다. 설치 후 완전히 종료하고 다시 여세요. 팀 서버에 연결된 경우 번역은 해당 서버에서 처리됩니다.',
-                buttons: ['취소', '설치'],
+                ),
+                buttons: [title('취소'), title('설치')],
                 cancelId: 0,
               });
               if (response === 1) {
@@ -504,25 +522,24 @@ async function init() {
           },
           divider,
           {
-            label: 'Annecy Talk 정보',
+            label: title('Annecy Talk 정보'),
             click: () =>
               dialog.showMessageBox(win, {
                 message: 'Annecy Talk 3.0 · Windows ' + process.arch,
                 detail:
-                  '빌드 11\n' +
-                  (target || '이 PC의 로컬 팀') +
-                  '\n\n창을 닫아도 알림 영역에서 실행됩니다. 완전히 종료하려면 Ctrl+Q를 누르세요.',
+                  title('빌드 11') +
+                  '\n' +
+                  (target || title('이 PC의 로컬 팀')) +
+                  '\n\n' +
+                  title('창을 닫아도 알림 영역에서 실행됩니다. 완전히 종료하려면 Ctrl+Q를 누르세요.'),
               }),
           },
         ],
       },
     ]),
   );
-  tray = new Tray(icon);
   tray.setToolTip('Annecy Talk');
   tray.setContextMenu(
-    Menu.buildFromTemplate([{ label: 'Annecy Talk 열기', click: restore }, team, divider, quit]),
+    Menu.buildFromTemplate([{ label: title('Annecy Talk 열기'), click: restore }, team, divider, quit]),
   );
-  tray.on('click', restore);
-  await openTeam();
 }

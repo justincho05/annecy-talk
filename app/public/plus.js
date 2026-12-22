@@ -35,7 +35,7 @@ const Plus = (() => {
   const people = (ids = state.members.map((m) => m.id)) =>
     ids.filter((id) => !named(id).blocked).map((id) => [id, named(id).name]);
   const rooms = (fn = () => true) => state.rooms.filter(fn).map((r) => [r.id, roomLabel(r)]);
-  const time = (t) => (t ? new Date(t).toLocaleString('ko-KR') : '');
+  const time = (t) => (t ? new Date(t).toLocaleString(uiLocale) : '');
   const hint = (s) => '<p class="xhint">' + h(s) + '</p>';
   const notify = async (a, b = {}, next) => {
     const res = await change(a, b);
@@ -43,7 +43,7 @@ const Plus = (() => {
     else closeModal();
     return res;
   };
-  const ok = (msg) => window.confirm(msg);
+  const ok = (msg) => window.confirm(tr(msg));
   const security = (op, b = {}) => api('/security', { op, ...b });
   const history = (rows) =>
     rows
@@ -82,8 +82,8 @@ const Plus = (() => {
             const files = usage.find((x) => x.author === m.id);
             return bits(
               '<b>' + h(named(m.id).name) + '</b>',
-              m.posts + '개 글',
-              (files?.count || 0) + '개 파일',
+              m.posts + (uiLocale === 'ko' ? '개 글' : ' ' + h(tr('개 글'))),
+              (files?.count || 0) + (uiLocale === 'ko' ? '개 파일' : ' ' + h(tr('개 파일'))),
               sizeText(files?.bytes || 0),
               m.otp ? '2단계 인증' : '',
             );
@@ -320,7 +320,7 @@ const Plus = (() => {
         x.sessions
           .map((a) =>
             hint(
-              (a.current ? '현재 기기 · ' : '') +
+              (a.current ? h(tr('현재 기기')) + ' · ' : '') +
                 time(a.time) +
                 ' · ' +
                 (a.ip || '') +
@@ -490,7 +490,7 @@ const Plus = (() => {
         field('부재중 안내', 'note', a?.note, '대체 담당자 등', false) +
         checkBox('hours', '아래 요일과 시간에만 알림 받기', !!x) +
         list(
-          [...'일월화수목금토'].map((v, i) => [String(i), v]),
+          weekdays().map((v, i) => [String(i), v]),
           'days',
           x?.days || ['1', '2', '3', '4', '5'],
         ) +
@@ -504,7 +504,11 @@ const Plus = (() => {
           button('pushTest', '이 기기 수신 확인'),
           button('pushOff', '푸시 해제'),
           nativeTalk?.startup
-            ? button('startup', 'Mac 자동 실행 켜기', 'on') +
+            ? button(
+                'startup',
+                window.annecyWindows ? 'Windows 로그인 시 자동 실행 켜짐' : 'Mac 자동 실행 켜기',
+                'on',
+              ) +
                 button('startup', '끄기', 'off') +
                 '<small id="startupState" aria-live="polite"></small>'
             : '',
@@ -920,7 +924,7 @@ const Plus = (() => {
     return !r.archived && !state.prefs.hiddenRooms?.includes(r.id);
   }
   function ordered(rs) {
-    if (state.prefs.sort === 'abc') rs.sort((a, b) => roomLabel(a).localeCompare(roomLabel(b), 'ko'));
+    if (state.prefs.sort === 'abc') rs.sort((a, b) => roomLabel(a).localeCompare(roomLabel(b), uiLocale));
     if (state.prefs.sort === 'recent') rs.sort((a, b) => lastTime(b.id) - lastTime(a.id));
     return rs;
   }

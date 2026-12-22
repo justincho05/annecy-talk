@@ -2,6 +2,7 @@ import {
   localAvailable,
   localLabel,
   localTranslate,
+  calendarTerms,
   infer,
   languageNames,
   obj,
@@ -170,34 +171,43 @@ export async function aiRequest(s, b, t, eligible, check, str) {
     );
   };
   if (b.kind === 'translate') {
+    const enabled = () => {
+      const p = t.preferences[s.user];
+      return (
+        !p.translationOff &&
+        ((p.auto && p.provider === b.provider) ||
+          (localChat && t.rooms.find((r) => r.id === b.room)?.translate))
+      );
+    };
     check(
-      aiStatus().chat &&
-        b.provider === aiStatus().chat &&
-        ((t.preferences[s.user].auto && t.preferences[s.user].provider === b.provider) ||
-          (localChat && t.rooms.find((r) => r.id === b.room)?.translate)),
-      '번역 연결을 확인하세요.',
-      400,
+      b.language === undefined || b.language === language,
+      '대화나 언어 설정이 바뀌었습니다. 다시 시도해 주세요.',
+      409,
     );
+    check(aiStatus().chat && b.provider === aiStatus().chat && enabled(), '번역 연결을 확인하세요.', 400);
     check(Array.isArray(b.ids) && b.ids.length <= 8);
     const selected = rows.filter((m) => b.ids.includes(m.id));
     if (!selected.length) return { items: [] };
     const data = selected.map((m) => ({ id: m.id, text: material(m) }));
     check(JSON.stringify(data).length <= 50000);
+    const terms = calendarTerms(
+      data.map((v) => v.text),
+      language,
+    );
     const reply = localChat
       ? await limited(s, check, () => localTranslate(data, language, check))
       : await complete(
           s,
           'Translate into ' +
-            language +
-            '. Preserve names, URLs and formatting. Return {"items":[{"id":"same id","text":"translation"}]}.',
+            languageNames[language] +
+            (terms ? '. Weekdays: ' + terms : '') +
+            '. Preserve dates, times, names, URLs and formatting. Return {"items":[{"id":"same id","text":"translation"}]}.',
           data,
           check,
         );
     verify(selected);
     check(
-      t.preferences[s.user].language === language &&
-        ((t.preferences[s.user].auto && t.preferences[s.user].provider === b.provider) ||
-          (localChat && t.rooms.find((r) => r.id === b.room)?.translate)),
+      t.preferences[s.user].language === language && enabled(),
       '대화나 언어 설정이 바뀌었습니다. 다시 시도해 주세요.',
       409,
     );

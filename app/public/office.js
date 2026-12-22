@@ -337,7 +337,11 @@ async function officeSubmit(kind, form, b, users) {
       const originals = [...form.querySelector('[name=uploads]').files];
       if (!users.length || (!b.text.trim() && !originals.length))
         throw Error('받는 직원과 쪽지 내용을 확인하세요.');
-      if (users.length > 1 && !confirm(users.length + '명에게 쪽지를 보낼까요?')) return true;
+      if (
+        users.length > 1 &&
+        !confirm(users.length + (uiLocale === 'ko' ? '' : ' ') + tr('명에게 쪽지를 보낼까요?'))
+      )
+        return true;
       const files = (form.uploaded ??= await uploadFiles(originals, true));
       await change('note', {
         nonce: (form.dataset.nonce ??= tokenId()),

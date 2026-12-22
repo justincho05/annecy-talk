@@ -59,10 +59,10 @@ if (!stored) {
     for (const f of msg.files) f.size = statSync(join(root, 'media', samples[f.id])).size;
   save();
 }
-for (const t of Object.values(state.teams)) preferences(t);
+for (const t of Object.values(state.teams)) preferences(t, aiStatus());
 if (!stored && hosted) {
   state.teams.demo = teamData('Annecy Talk');
-  preferences(state.teams.demo);
+  preferences(state.teams.demo, aiStatus());
 }
 save();
 if (!maintenance.existing) await maintenance.saveCopy();
@@ -355,7 +355,7 @@ function change(s, b) {
       if (b.action === 'newTeam') {
         id = uid();
         state.teams[id] = teamData(str(b.name, 40));
-        preferences(state.teams[id]);
+        preferences(state.teams[id], aiStatus());
         state.teams[id].members[0].name = user.name;
       }
       check(Object.hasOwn(state.teams, id));
@@ -726,6 +726,7 @@ function change(s, b) {
       const result = teamAction(context) || workAction(context);
       if (result) return result;
       return workspaceAction({
+        ai: aiStatus(),
         t,
         me,
         p,
@@ -987,7 +988,7 @@ async function handler(req, res) {
           pin: '',
           description: '',
         });
-        preferences(t);
+        preferences(t, aiStatus());
         issue(res, { user: id, team: inv.team });
         if (phone) return openPhoneChat(id);
         delete state.invites[key];
